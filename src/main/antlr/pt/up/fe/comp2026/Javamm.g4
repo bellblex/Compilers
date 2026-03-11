@@ -13,7 +13,7 @@ IMPORT: 'import';
 PUBLIC: 'public';
 
 INTEGER : '0' | [1-9][0-9]* ;
-ID : [a-zA-Z]+ ;
+ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
 
 WS : [ \t\n\r\f]+ -> skip ;
 
@@ -21,11 +21,11 @@ SINGLE_COMMENT: '//' ~[\r\n]*-> skip;
 BLOCK_COMMENT : '/*' .*? '*/' -> skip;
 
 program
-    : importDecl? packageDecl classNode=classDecl EOF
+    : packageDecl importDecl* classNode=classDecl EOF
     ;
 
 importDecl:
-    IMPORT ID ';'
+    IMPORT path+= ID ('.' path+= ID)+ ';'
 ;
 
 //package is mandatory
