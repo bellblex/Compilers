@@ -12,6 +12,8 @@ PACKAGE: 'package';
 IMPORT: 'import';
 PUBLIC: 'public';
 EXTENDS: 'extends';
+BOOLEAN: 'boolean';
+VOID: 'void';
 
 INTEGER : '0' | [1-9][0-9]* ;
 ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
@@ -51,7 +53,11 @@ param
 ;
 
 type
-    : name = INT;
+    : name = INT ('[' ']')?
+    | name = BOOLEAN ('[' ']')?
+    | name = VOID
+    | name = ID ('[' ']')?
+    ;
 
 methodDecl locals[boolean isStatic=false]
     : visibility=PUBLIC (STATIC {$isStatic=true;})?
