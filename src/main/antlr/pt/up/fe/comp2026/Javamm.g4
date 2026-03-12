@@ -14,6 +14,8 @@ PUBLIC: 'public';
 EXTENDS: 'extends';
 BOOLEAN: 'boolean';
 VOID: 'void';
+IF: 'if';
+ELSE: 'else';
 
 INTEGER : '0' | [1-9][0-9]* ;
 ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
@@ -68,6 +70,7 @@ methodDecl locals[boolean isStatic=false]
 
 stmt
     : '{' stmt* '}' #CompoundStmt
+    | IF '(' expr ')' stmt ELSE stmt #IfStmt
     | var = ID '=' expr ';' #AssignStmt //
     | RETURN expr? ';' #ReturnStmt
     ;
