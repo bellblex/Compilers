@@ -67,7 +67,8 @@ methodDecl locals[boolean isStatic=false]
     ;
 
 stmt
-    : var = ID '=' expr ';' #AssignStmt //
+    : '{' stmt* '}' #CompoundStmt
+    | var = ID '=' expr ';' #AssignStmt //
     | RETURN expr? ';' #ReturnStmt
     ;
 
