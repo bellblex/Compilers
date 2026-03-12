@@ -60,9 +60,9 @@ type
     ;
 
 methodDecl locals[boolean isStatic=false]
-    : visibility=PUBLIC (STATIC {$isStatic=true;})?
+    : (visibility=PUBLIC)? (STATIC {$isStatic=true;})?
         returnType = type name=ID
-        '(' params = param  ')'
+        '(' (param (',' param)*)? ')'
         '{' varDecl* stmt* '}'
     ;
 
