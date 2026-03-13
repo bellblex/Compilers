@@ -16,6 +16,7 @@ BOOLEAN: 'boolean';
 VOID: 'void';
 IF: 'if';
 ELSE: 'else';
+WHILE: 'while';
 
 INTEGER : '0' | [1-9][0-9]* ;
 ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
@@ -71,6 +72,7 @@ methodDecl locals[boolean isStatic=false]
 stmt
     : '{' stmt* '}' #CompoundStmt
     | IF '(' expr ')' stmt ELSE stmt #IfStmt
+    | WHILE '(' expr ')' stmt # WhileStmt
     | var = ID '=' expr ';' #AssignStmt //
     | RETURN expr? ';' #ReturnStmt
     ;
