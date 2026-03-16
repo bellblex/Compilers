@@ -17,6 +17,8 @@ VOID: 'void';
 IF: 'if';
 ELSE: 'else';
 WHILE: 'while';
+TRUE: 'true';
+FALSE: 'false';
 
 INTEGER : '0' | [1-9][0-9]* ;
 ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
@@ -78,8 +80,12 @@ stmt
     ;
 
 expr
-    : expr op= '*' expr #BinaryExpr //
-    | expr op= '+' expr #BinaryExpr //
+    : expr op= '&&' expr #BinaryExpr
+    | expr op= '<' expr #BinaryExpr
+    | expr op= ('+' | '-') expr #BinaryExpr //
+    | expr op= ('*' | '/') expr #BinaryExpr //
+    | '(' expr ')' #ParenExpr
+    | value=(TRUE | FALSE) #BooleanLiteral
     | value=INTEGER #IntegerLiteral //
     | name=ID #VarRefExpr //
     ;
