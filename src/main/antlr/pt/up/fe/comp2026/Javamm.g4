@@ -78,6 +78,7 @@ stmt
     | IF '(' expr ')' stmt ELSE stmt #IfStmt
     | WHILE '(' expr ')' stmt # WhileStmt
     | var = ID '=' expr ';' #AssignStmt //
+    | expr ';' #ExprStmt
     | RETURN expr? ';' #ReturnStmt
     ;
 
@@ -87,6 +88,7 @@ expr
     | expr op= ('+' | '-') expr #BinaryExpr //
     | expr op= ('*' | '/') expr #BinaryExpr //
     | '!' expr #UnaryExpr
+    | expr '.' method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
     | '(' expr ')' #ParenExpr
     | NEW INT '[' expr ']' #NewArrayExpr
     | NEW name=ID '(' ')' #NewObjectExpr
