@@ -84,6 +84,7 @@ expr
     | expr op= '<' expr #BinaryExpr
     | expr op= ('+' | '-') expr #BinaryExpr //
     | expr op= ('*' | '/') expr #BinaryExpr //
+    | '!' expr #UnaryExpr
     | '(' expr ')' #ParenExpr
     | value=(TRUE | FALSE) #BooleanLiteral
     | value=INTEGER #IntegerLiteral //
