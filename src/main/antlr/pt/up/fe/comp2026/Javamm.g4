@@ -21,6 +21,7 @@ TRUE: 'true';
 FALSE: 'false';
 THIS : 'this' ;
 NEW: 'new';
+LENGTH: 'length';
 
 INTEGER : '0' | [1-9][0-9]* ;
 ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
@@ -78,6 +79,7 @@ stmt
     | IF '(' expr ')' stmt ELSE stmt #IfStmt
     | WHILE '(' expr ')' stmt # WhileStmt
     | var = ID '=' expr ';' #AssignStmt //
+    | var=ID '[' expr ']' '=' expr ';' #ArrayAssignStmt
     | expr ';' #ExprStmt
     | RETURN expr? ';' #ReturnStmt
     ;
@@ -89,6 +91,9 @@ expr
     | expr op= ('*' | '/') expr #BinaryExpr //
     | '!' expr #UnaryExpr
     | expr '.' method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
+    | expr '.' LENGTH #LengthExpr
+    | expr '.' name=ID #MemberAccessExpr
+    | expr '[' expr ']' #ArrayAccessExpr
     | '(' expr ')' #ParenExpr
     | NEW INT '[' expr ']' #NewArrayExpr
     | NEW name=ID '(' ')' #NewObjectExpr
