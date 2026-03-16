@@ -19,6 +19,7 @@ ELSE: 'else';
 WHILE: 'while';
 TRUE: 'true';
 FALSE: 'false';
+THIS : 'this' ;
 
 INTEGER : '0' | [1-9][0-9]* ;
 ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
@@ -88,6 +89,7 @@ expr
     | '(' expr ')' #ParenExpr
     | value=(TRUE | FALSE) #BooleanLiteral
     | value=INTEGER #IntegerLiteral //
+    | THIS #ThisExpr
     | name=ID #VarRefExpr //
     ;
 
