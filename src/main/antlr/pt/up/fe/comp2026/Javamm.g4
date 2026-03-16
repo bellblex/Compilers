@@ -20,6 +20,7 @@ WHILE: 'while';
 TRUE: 'true';
 FALSE: 'false';
 THIS : 'this' ;
+NEW: 'new';
 
 INTEGER : '0' | [1-9][0-9]* ;
 ID : [a-zA-Z_$] [a-zA-Z0-9_$]* ;
@@ -87,6 +88,8 @@ expr
     | expr op= ('*' | '/') expr #BinaryExpr //
     | '!' expr #UnaryExpr
     | '(' expr ')' #ParenExpr
+    | NEW INT '[' expr ']' #NewArrayExpr
+    | NEW name=ID '(' ')' #NewObjectExpr
     | value=(TRUE | FALSE) #BooleanLiteral
     | value=INTEGER #IntegerLiteral //
     | THIS #ThisExpr
