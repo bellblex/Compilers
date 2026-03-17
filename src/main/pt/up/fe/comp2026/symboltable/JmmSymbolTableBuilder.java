@@ -92,20 +92,20 @@ public class JmmSymbolTableBuilder {
 
     private MethodSymbol buildMethod(JmmNode method) {
         var methodName = method.get("name");
+        var typeUtils = TypeUtils.with(null);
+        var returnType = typeUtils.convertType(method.getChild(0));
 
-        System.out.println("[TODO] JmmSymbolTableBuilder.buildMethod(): Assuming return type of method is always int, and always has a single int parameter, needs to be expanded");
-        var returnType = TypeUtils.intType();
-
-
-        var params = List.of(new Symbol(TypeUtils.intType(), method.getChildren(PARAM).getFirst().get(JmmAttributes.PARAM.NAME)));
-
-        System.out.println("[TODO] JmmSymbolTableBuilder.buildMethod(): Assuming all VarDecls are ints, needs to be expanded");
-        var locals = method.getChildren(VAR_DECL).stream()
-                .map(varDecl -> new Symbol(TypeUtils.intType(), varDecl.get(JmmAttributes.VAR_DECL.NAME)))
+        var params = method.getChildren(PARAM).stream()
+                .map(param -> new Symbol(typeUtils.convertType(param.getChild(0)), param.get(JmmAttributes.PARAM.NAME)))
                 .toList();
 
-        var visibility =  Visibility.PUBLIC;
+        var locals = method.getChildren(VAR_DECL).stream()
+                .map(varDecl -> new Symbol(typeUtils.convertType(varDecl.getChild(0)), varDecl.get(JmmAttributes.VAR_DECL.NAME)))
+                .toList();
+
+        var visibility = Visibility.PUBLIC;
         var isStatic = method.getBoolean(JmmAttributes.METHOD_DECL.IS_STATIC, false);
+
         return new MethodSymbol(methodName, returnType, params, locals, isStatic, visibility);
     }
 
