@@ -43,9 +43,19 @@ public class TypeUtils {
     public JmmType convertType(JmmNode typeNode) {
         assert (TYPE.check(typeNode));
 
-        System.out.println("[TODO] TypeUtils.convertType(): Implement for classes and arrays");
         var name = typeNode.get("name");
-        return JmmPrimitiveType.fromString(name).orElseThrow();
+
+        var primitive = JmmPrimitiveType.fromString(name);
+        if (primitive.isPresent()) {
+            if (typeNode.getBoolean("isArray", false)) {
+                return new JmmArrayType(primitive.get(), 1);
+            }
+            return primitive.get();
+        }
+        if (typeNode.getBoolean("isArray", false)) {
+            return new JmmArrayType(new JmmClassType(name, false, false), 1);
+        }
+        return new JmmClassType(name, false, false);
     }
 
 
