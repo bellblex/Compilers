@@ -95,13 +95,35 @@ public class JmmSymbolTableBuilder {
         var typeUtils = TypeUtils.with(null);
         var returnType = typeUtils.convertType(method.getChild(0));
 
-        var params = method.getChildren(PARAM).stream()
-                .map(param -> new Symbol(typeUtils.convertType(param.getChild(0)), param.get(JmmAttributes.PARAM.NAME)))
-                .toList();
+        var seenNames = new java.util.HashSet<String>();
+        var params = new java.util.ArrayList<Symbol>();
 
-        var locals = method.getChildren(VAR_DECL).stream()
-                .map(varDecl -> new Symbol(typeUtils.convertType(varDecl.getChild(0)), varDecl.get(JmmAttributes.VAR_DECL.NAME)))
-                .toList();
+        for (var paramNode : method.getChildren(PARAM)) {
+            var name = paramNode.get(JmmAttributes.PARAM.NAME);
+            if (!seenNames.add(name)) {
+                this.reports.add(pt.up.fe.comp.jmm.report.Report.newError(
+                        pt.up.fe.comp.jmm.report.Stage.SEMANTIC,
+                        Integer.parseInt(paramNode.get("lineStart")),
+                        Integer.parseInt(paramNode.get("columnStart")),
+                        "Duplicate parameter name: " + name,
+                        null));
+            }
+            params.add(new Symbol(typeUtils.convertType(paramNode.getChild(0)), name));
+        }
+
+        var locals = new java.util.ArrayList<Symbol>();
+        for (var varDecl : method.getChildren(VAR_DECL)) {
+            var name = varDecl.get(JmmAttributes.VAR_DECL.NAME);
+            if (!seenNames.add(name)) {
+                this.reports.add(pt.up.fe.comp.jmm.report.Report.newError(
+                        pt.up.fe.comp.jmm.report.Stage.SEMANTIC,
+                        Integer.parseInt(varDecl.get("lineStart")),
+                        Integer.parseInt(varDecl.get("columnStart")),
+                        "Duplicate variable name: " + name,
+                        null));
+            }
+            locals.add(new Symbol(typeUtils.convertType(varDecl.getChild(0)), name));
+        }
 
         var visibility = Visibility.PUBLIC;
         var isStatic = method.getBoolean(JmmAttributes.METHOD_DECL.IS_STATIC, false);

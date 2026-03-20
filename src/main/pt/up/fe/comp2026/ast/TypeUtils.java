@@ -83,8 +83,9 @@ public class TypeUtils {
         // Get name of the method
         var methodName = methodDecl.get("name");
 
-        System.out.println("[TODO] TypeUtils.getMethodDeclSignature(): Supporting only methods with a single parameter that is an int, needs to be expanded");
-        var params = List.of(intType());
+        var params = methodDecl.getChildren(PARAM).stream()
+                .map(param -> convertType(param.getChild(0)))
+                .toList();
 
         // Create method signature with method name and types of parameters
         return new Signature(methodName, params);
@@ -104,7 +105,32 @@ public class TypeUtils {
     }
 
     private JmmType getVarExprType(JmmNode varRefExpr) {
-        System.out.println("[TODO] TypeUtils.getVarExprType(): Implement type inference for VarExpr. You will need to determine in which method the VarRef is and use the symbol table");
+
+        var varName = varRefExpr.get("name");
+
+        var methodParent = varRefExpr.getAncestor(METHOD_DECL);
+
+        if (methodParent.isPresent()) {
+            var methodName = methodParent.get().get("name");
+
+            for (var method : table.getMethods()) {
+                if (method.name().equals(methodName)) {
+
+                    for (var s : method.localVariables()) {
+                        if (s.name().equals(varName)) return s.type();
+                    }
+
+                    for (var s : method.parameters()) {
+                        if (s.name().equals(varName)) return s.type();
+                    }
+                }
+            }
+        }
+
+        for (var s : table.getFields()) {
+            if (s.name().equals(varName)) return s.type();
+        }
+
         return intType();
     }
 
