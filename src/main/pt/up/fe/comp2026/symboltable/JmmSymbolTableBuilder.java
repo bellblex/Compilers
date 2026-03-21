@@ -92,20 +92,42 @@ public class JmmSymbolTableBuilder {
 
     private MethodSymbol buildMethod(JmmNode method) {
         var methodName = method.get("name");
+        var typeUtils = TypeUtils.with(null);
+        var returnType = typeUtils.convertType(method.getChild(0));
 
-        System.out.println("[TODO] JmmSymbolTableBuilder.buildMethod(): Assuming return type of method is always int, and always has a single int parameter, needs to be expanded");
-        var returnType = TypeUtils.intType();
+        var seenNames = new java.util.HashSet<String>();
+        var params = new java.util.ArrayList<Symbol>();
 
+        for (var paramNode : method.getChildren(PARAM)) {
+            var name = paramNode.get(JmmAttributes.PARAM.NAME);
+            if (!seenNames.add(name)) {
+                this.reports.add(pt.up.fe.comp.jmm.report.Report.newError(
+                        pt.up.fe.comp.jmm.report.Stage.SEMANTIC,
+                        Integer.parseInt(paramNode.get("lineStart")),
+                        Integer.parseInt(paramNode.get("columnStart")),
+                        "Duplicate parameter name: " + name,
+                        null));
+            }
+            params.add(new Symbol(typeUtils.convertType(paramNode.getChild(0)), name));
+        }
 
-        var params = List.of(new Symbol(TypeUtils.intType(), method.getChildren(PARAM).getFirst().get(JmmAttributes.PARAM.NAME)));
+        var locals = new java.util.ArrayList<Symbol>();
+        for (var varDecl : method.getChildren(VAR_DECL)) {
+            var name = varDecl.get(JmmAttributes.VAR_DECL.NAME);
+            if (!seenNames.add(name)) {
+                this.reports.add(pt.up.fe.comp.jmm.report.Report.newError(
+                        pt.up.fe.comp.jmm.report.Stage.SEMANTIC,
+                        Integer.parseInt(varDecl.get("lineStart")),
+                        Integer.parseInt(varDecl.get("columnStart")),
+                        "Duplicate variable name: " + name,
+                        null));
+            }
+            locals.add(new Symbol(typeUtils.convertType(varDecl.getChild(0)), name));
+        }
 
-        System.out.println("[TODO] JmmSymbolTableBuilder.buildMethod(): Assuming all VarDecls are ints, needs to be expanded");
-        var locals = method.getChildren(VAR_DECL).stream()
-                .map(varDecl -> new Symbol(TypeUtils.intType(), varDecl.get(JmmAttributes.VAR_DECL.NAME)))
-                .toList();
-
-        var visibility =  Visibility.PUBLIC;
+        var visibility = Visibility.PUBLIC;
         var isStatic = method.getBoolean(JmmAttributes.METHOD_DECL.IS_STATIC, false);
+
         return new MethodSymbol(methodName, returnType, params, locals, isStatic, visibility);
     }
 
