@@ -55,13 +55,77 @@ public class JmmSymbolTableBuilder {
         return new JmmSymbolTableBuilder(root).buildInternal();
     }
 
+    private List<String> buildImports(JmmNode root) {
+        var result = new ArrayList<String>();
+
+        for (var importDecl : root.getChildren(IMPORT_DECL)) {
+            var path = importDecl.getObjectAsList("path", String.class);
+            var qualifiedName = String.join(".", path);
+
+            result.add(qualifiedName);
+
+            if (!importer.inClassPath(qualifiedName)) {
+                reports.add(newError(importDecl, "Imported class '" + qualifiedName + "' does not exist"));
+            }
+        }
+
+        return result;
+    }
+
+    private String buildSuperQualifiedName(JmmNode classDecl, List<String> imports) {
+        if (!classDecl.hasAttribute("superName")) {
+            return null;
+        }
+
+        var superSimpleName = classDecl.get("superName");
+
+        if (superSimpleName.equals(className)) {
+            reports.add(newError(classDecl, "Class cannot extend itself"));
+            return null;
+        }
+
+        var importedSuper = imports.stream()
+                .filter(i -> i.equals(superSimpleName) || i.endsWith("." + superSimpleName))
+                .findFirst();
+
+        if (importedSuper.isPresent()) {
+            return importedSuper.get();
+        }
+
+        if (importer.isImplicitImport(superSimpleName)) {
+            // safe assumption for implicit java.lang imports
+            return "java.lang." + superSimpleName;
+        }
+
+        reports.add(newError(classDecl, "Superclass '" + superSimpleName + "' is not imported"));
+        return null;
+    }
+
+    private List<Symbol> buildFields(JmmNode classDecl) {
+        var typeUtils = TypeUtils.with(null);
+        var fields = new ArrayList<Symbol>();
+        var seen = new HashSet<String>();
+
+        for (var varDecl : classDecl.getChildren(VAR_DECL)) {
+            var name = varDecl.get(JmmAttributes.VAR_DECL.NAME);
+
+            if (!seen.add(name)) {
+                reports.add(newError(varDecl, "Duplicate field name: " + name));
+            }
+
+            fields.add(new Symbol(typeUtils.convertType(varDecl.getChild(0)), name));
+        }
+
+        return fields;
+    }
+
     private SymbolTableBuilderResult buildInternal() {
 
 
         var packageDecl = root.getChildren(PACKAGE_DECL).getFirst();
         var packagePathList = packageDecl.getObjectAsList("path", String.class);
         var packagePath = String.join(".", packagePathList);
-
+        var imports = buildImports(root);
         var classDecl = root.getObject("classNode", JmmNode.class);
         SpecsCheck.checkArgument(CLASS_DECL.check(classDecl), () -> "Expected a class declaration: " + classDecl);
 
@@ -74,10 +138,11 @@ public class JmmSymbolTableBuilder {
         }
         declaredClasses.put(className, fullyQualifiedName);
 
-
+        var superQualifiedName = buildSuperQualifiedName(classDecl, imports);
+        var fields = buildFields(classDecl);
         var methods = buildMethods(classDecl);
 
-        var symbolTable = new JmmSymbolTable(imports, fullyQualifiedName, null, Collections.emptyList(), methods, importer);
+        var symbolTable = new JmmSymbolTable(imports, fullyQualifiedName,superQualifiedName, fields, methods, importer);
 
         return new SymbolTableBuilderResult(symbolTable, reports);
     }
