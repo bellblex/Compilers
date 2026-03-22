@@ -6,6 +6,7 @@ import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmClassType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.symboltable.JmmSymbolTable;
+import static pt.up.fe.comp2026.jmm.ast.JmmKind.NEW_OBJECT_EXPR;
 
 import java.util.ArrayList;
 import java.util.Optional;
@@ -21,12 +22,14 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
     @Override
     protected void buildVisitor() {
         addVisit(METHOD_CALL_EXPR, this::visitMethodCall);
+        addVisit(NEW_OBJECT_EXPR, this::visitNewObjectExpr);
     }
 
     private Void visitMethodCall(JmmNode call, SymbolTable unused) {
 
         var target = call.getChild(0);
         var methodName = call.get("method");
+        boolean importedCall = false;
 
         var targetType = types.getExprType(target);
         if (targetType == null) {
@@ -57,6 +60,8 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
             }
 
         } else {
+            importedCall = true;
+
             var importedTable = this.table.getImportedSymbolTable(targetClass);
 
             if (importedTable.isEmpty()) {
@@ -112,7 +117,11 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
                 continue;
             }
 
-            if (!isAssignable(argType, paramType)) {
+            boolean compatible = importedCall
+                    ? isImportedArgCompatible(argType, paramType)
+                    : isAssignable(argType, paramType);
+
+            if (!compatible) {
                 addReport(newError(argNode,
                         "Argument " + (i + 1) + " of call to '" + methodName
                                 + "' has type '" + argType
@@ -123,30 +132,51 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
         return null;
     }
 
+    private Void visitNewObjectExpr(JmmNode newObj, SymbolTable unused) {
+        var className = newObj.get("name");
+        var currentClass = simpleName(table.getFullyQualifiedName());
+
+        // instantiating the declared class is always valid
+        if (className.equals(currentClass)) {
+            return null;
+        }
+
+        // explicitly imported class
+        if (table.getImportedSymbolTable(className).isPresent()) {
+            return null;
+        }
+
+        // implicit java.lang class
+        if (table.isImplicitImport(className)) {
+            return null;
+        }
+
+        addReport(newError(newObj,
+                "Class '" + className + "' cannot be instantiated because it is neither the declared class nor an imported/implicit class"));
+
+        return null;
+    }
+
     private Optional<MethodSymbol> resolveBestImportedMethod(java.util.List<MethodSymbol> methods, JmmNode call) {
         var argNodes = new ArrayList<JmmNode>();
         for (int i = 1; i < call.getNumChildren(); i++) {
             argNodes.add(call.getChild(i));
         }
 
-        // First filter by number of arguments
-        var sameArity = methods.stream()
-                .filter(m -> m.parameters().size() == argNodes.size())
-                .toList();
+        for (var method : methods) {
+            var params = method.parameters();
 
-        if (sameArity.isEmpty()) {
-            return Optional.empty();
-        }
+            if (params.size() != argNodes.size()) {
+                continue;
+            }
 
-        // Then filter by compatible argument types
-        for (var method : sameArity) {
             boolean compatible = true;
 
             for (int i = 0; i < argNodes.size(); i++) {
                 var argType = types.getExprType(argNodes.get(i));
-                var paramType = method.parameters().get(i).type();
+                var paramType = params.get(i).type();
 
-                if (argType == null || !isAssignable(argType, paramType)) {
+                if (argType == null || !isImportedArgCompatible(argType, paramType)) {
                     compatible = false;
                     break;
                 }
@@ -158,6 +188,50 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
         }
 
         return Optional.empty();
+    }
+
+    private boolean isImportedArgCompatible(JmmType from, JmmType to) {
+        // exact type
+        if (from.equals(to)) return true;
+
+        // booleans
+        if (from.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.BOOLEAN)) {
+            return to.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.BOOLEAN)
+                    || normalizeTypeName(to).equals("boolean");
+        }
+
+        // ints / numeric compatibility
+        if (from.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.INT)) {
+            var toName = normalizeTypeName(to);
+            return toName.equals("int")
+                    || toName.equals("long")
+                    || toName.equals("short")
+                    || toName.equals("byte")
+                    || toName.equals("integer");
+        }
+
+        // class types
+        if (from instanceof JmmClassType fromClass && to instanceof JmmClassType toClass) {
+            if (fromClass.name().equals(toClass.name())) return true;
+            if (fromClass.fullyQualifiedName().equals(toClass.fullyQualifiedName())) return true;
+        }
+
+        return false;
+    }
+    private String normalizeTypeName(JmmType type) {
+        var name = type.print();
+        if (name == null) return "";
+
+        name = name.toLowerCase();
+
+        return switch (name) {
+            case "java.lang.integer", "integer" -> "int";
+            case "java.lang.boolean" -> "boolean";
+            case "java.lang.long" -> "long";
+            case "java.lang.short" -> "short";
+            case "java.lang.byte" -> "byte";
+            default -> name;
+        };
     }
 
     private Optional<MethodSymbol> resolveMethodInClassHierarchy(JmmSymbolTable rootTable, String methodName) {

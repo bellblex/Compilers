@@ -142,6 +142,22 @@ public class TypeUtils {
 
         return null;
     }
+
+    private boolean isAssignable(JmmType from, JmmType to) {
+        if (from.equals(to)) return true;
+
+        if (from instanceof JmmClassType fromClass && to instanceof JmmClassType toClass) {
+            var currentClass = simpleName(table.getFullyQualifiedName());
+            var currentSuper = table.getSuperFullyQualifiedName();
+
+            if (fromClass.name().equals(currentClass) && currentSuper != null) {
+                return simpleName(currentSuper).equals(toClass.name());
+            }
+        }
+
+        return false;
+    }
+
     private JmmType getThisType() {
         if (table == null) return null;
 
@@ -196,22 +212,20 @@ public class TypeUtils {
             argNodes.add(call.getChild(i));
         }
 
-        var sameArity = methods.stream()
-                .filter(m -> m.parameters().size() == argNodes.size())
-                .toList();
+        for (var method : methods) {
+            var params = method.parameters();
 
-        if (sameArity.isEmpty()) {
-            return Optional.empty();
-        }
+            if (params.size() != argNodes.size()) {
+                continue;
+            }
 
-        for (var method : sameArity) {
             boolean compatible = true;
 
             for (int i = 0; i < argNodes.size(); i++) {
                 var argType = getExprType(argNodes.get(i));
-                var paramType = method.parameters().get(i).type();
+                var paramType = params.get(i).type();
 
-                if (argType == null || !argType.equals(paramType)) {
+                if (argType == null || !isImportedArgCompatible(argType, paramType)) {
                     compatible = false;
                     break;
                 }
@@ -223,6 +237,47 @@ public class TypeUtils {
         }
 
         return Optional.empty();
+    }
+
+    private boolean isImportedArgCompatible(JmmType from, JmmType to) {
+        if (from.equals(to)) return true;
+
+        if (from.equals(JmmPrimitiveType.BOOLEAN)) {
+            return to.equals(JmmPrimitiveType.BOOLEAN)
+                    || normalizeTypeName(to).equals("boolean");
+        }
+
+        if (from.equals(JmmPrimitiveType.INT)) {
+            var toName = normalizeTypeName(to);
+            return toName.equals("int")
+                    || toName.equals("long")
+                    || toName.equals("short")
+                    || toName.equals("byte")
+                    || toName.equals("integer");
+        }
+
+        if (from instanceof JmmClassType fromClass && to instanceof JmmClassType toClass) {
+            if (fromClass.name().equals(toClass.name())) return true;
+            if (fromClass.fullyQualifiedName().equals(toClass.fullyQualifiedName())) return true;
+        }
+
+        return false;
+    }
+
+    private String normalizeTypeName(JmmType type) {
+        var name = type.print();
+        if (name == null) return "";
+
+        name = name.toLowerCase();
+
+        return switch (name) {
+            case "java.lang.integer", "integer" -> "int";
+            case "java.lang.boolean" -> "boolean";
+            case "java.lang.long" -> "long";
+            case "java.lang.short" -> "short";
+            case "java.lang.byte" -> "byte";
+            default -> name;
+        };
     }
 
     private Optional<MethodSymbol> resolveMethodInClassHierarchy(JmmSymbolTable rootTable, String methodName) {
