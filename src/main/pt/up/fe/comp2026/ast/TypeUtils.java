@@ -77,6 +77,9 @@ public class TypeUtils {
             case VAR_REF_EXPR -> getVarExprType(expr);
             case PAREN_EXPR -> getExprType(expr.getChild(0));
             case NEW_ARRAY_EXPR -> new JmmArrayType(intType(), 1);
+            case NEW_OBJECT_EXPR -> getNewObjectType(expr);
+            case METHOD_CALL_EXPR -> getMethodCallType(expr);
+            case MEMBER_ACCESS_EXPR -> getMemberAccessType(expr);
             case THIS_EXPR -> new JmmClassType(table.getFullyQualifiedName(), false, false);
             case LENGTH_EXPR -> intType();
             case ARRAY_ACCESS_EXPR -> getArrayAccessType(expr);
@@ -127,6 +130,39 @@ public class TypeUtils {
         }
 
         throw new RuntimeException("Trying to access index of a non-array expression: " + arrayAccessExpr);
+    }
+
+    private JmmType getNewObjectType(JmmNode newObjExpr) {
+
+        var className = newObjExpr.get("name");
+
+        return new JmmClassType(className, false, false);
+    }
+
+    private JmmType getMethodCallType(JmmNode callExpr) {
+
+        var methodName = callExpr.get("method");
+
+        var methods = table.getMethods(methodName);
+
+        if (!methods.isEmpty()) {
+            return methods.getFirst().returnType();
+        }
+
+        return intType(); // fallback temporario
+    }
+
+    private JmmType getMemberAccessType(JmmNode memberExpr) {
+
+        var fieldName = memberExpr.get("name");
+
+        var field = table.getField(fieldName);
+
+        if (field.isPresent()) {
+            return field.get().type();
+        }
+
+        return intType(); // fallback
     }
 
     private JmmType getVarExprType(JmmNode varRefExpr) {
