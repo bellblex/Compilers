@@ -40,6 +40,8 @@ public class TypeUtils {
         return JmmPrimitiveType.INT;
     }
 
+    public static JmmPrimitiveType booleanType() {return JmmPrimitiveType.BOOLEAN;}
+
     public JmmType convertType(JmmNode typeNode) {
         assert (TYPE.check(typeNode));
 
@@ -69,8 +71,13 @@ public class TypeUtils {
     public JmmType getExprType(JmmNode expr) {
         return switch (expr.getKind()) {
             case INTEGER_LITERAL -> intType();
+            case BOOLEAN_LITERAL -> booleanType();
             case BINARY_EXPR -> getBinExprType(expr);
+            case UNARY_EXPR -> getUnaryExprType(expr);
             case VAR_REF_EXPR -> getVarExprType(expr);
+            case PAREN_EXPR -> getExprType(expr.getChild(0));
+            case NEW_ARRAY_EXPR -> new JmmArrayType(intType(), 1);
+            case THIS_EXPR -> new JmmClassType(table.getFullyQualifiedName(), false, false);
             default ->
                     throw new UnsupportedOperationException("Can't compute type for expression kind '" + expr.getKind() + "'");
         };
@@ -99,11 +106,14 @@ public class TypeUtils {
         String operator = binaryExpr.get("op");
 
         return switch (operator) {
-            case "+", "*" -> intType();
+            case "+","-", "*", "/" -> intType();
+            case "<", "&&" -> booleanType();
             default ->
                     throw new RuntimeException("Unknown operator '" + operator + "' of expression '" + binaryExpr + "'");
         };
     }
+
+    private JmmType getUnaryExprType(JmmNode unaryExpr) {return booleanType();}
 
     private JmmType getVarExprType(JmmNode varRefExpr) {
 
