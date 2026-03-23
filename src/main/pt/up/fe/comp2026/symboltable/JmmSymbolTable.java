@@ -7,7 +7,14 @@ import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.reflection.Importer;
 import pt.up.fe.specs.util.SpecsCheck;
 
-import java.util.*;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 public class JmmSymbolTable extends AJmmSymbolTable {
@@ -28,18 +35,21 @@ public class JmmSymbolTable extends AJmmSymbolTable {
                           String superQualifiedNameName, List<Symbol> fields,
                           List<MethodSymbol> methods,
                           Importer importer) {
-//                          Map<String, Type> returnTypes,
-//                          Map<String, List<Symbol>> params,
-//                          Map<String, List<Symbol>> locals) {
         super(importer);
         this.imports = imports;
         this.classQualifiedName = classQualifiedName;
         this.superQualifiedName = superQualifiedNameName;
-        this.fields = fields.stream().collect(Collectors.toMap(Symbol::name, s -> s));
-        this.methods = methods.stream().collect(Collectors.toMap(MethodSymbol::signature, m -> m));
-//        this.returnTypes = returnTypes;
-//        this.params = params;
-//        this.locals = locals;
+
+        this.fields = new LinkedHashMap<>();
+        for (var field : fields) {
+            this.fields.putIfAbsent(field.name(), field);
+        }
+
+        this.methods = new LinkedHashMap<>();
+        for (var method : methods) {
+            this.methods.putIfAbsent(method.signature(), method);
+        }
+
         this.importNames = calcImportNames(imports);
         this.attrs = new HashMap<>();
     }
@@ -63,12 +73,10 @@ public class JmmSymbolTable extends AJmmSymbolTable {
 
     /**
      * Represents available class names. Corresponds to the names of the imports + current class
-     *
-     * @return
      */
     public Set<String> getDeclaredClasses() {
         var declaredClasses = new HashSet<>(importNames);
-        declaredClasses.add(this.classQualifiedName);
+        declaredClasses.add(this.getClassName());
         return declaredClasses;
     }
 
@@ -143,16 +151,15 @@ public class JmmSymbolTable extends AJmmSymbolTable {
 
     public Optional<SymbolTable> getImportedSymbolTable(String className) {
 
-        if (!this.imports.contains(className)) {
-            //then it is already fully qualified name and it is imported
+        if (className.contains(".")) {
             return this.importer.getSymbolTableOf(className);
         }
-        //else, try to get fully qualified name
+
         var fullyQualifiedName = this.getImportedFullyQualifiedName(className);
         if (fullyQualifiedName.isPresent()) {
             return this.importer.getSymbolTableOf(fullyQualifiedName.get());
         }
-        //else, see if implicit import works
+
         return this.importer.tryImplicitImport(className);
     }
 

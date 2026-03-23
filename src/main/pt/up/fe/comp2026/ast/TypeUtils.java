@@ -44,15 +44,16 @@ public class TypeUtils {
         assert (TYPE.check(typeNode));
 
         var name = typeNode.get("name");
+        var isArray = typeNode.getOptional("isArray").isPresent();
 
         var primitive = JmmPrimitiveType.fromString(name);
         if (primitive.isPresent()) {
-            if (typeNode.getBoolean("isArray", false)) {
+            if (isArray) {
                 return new JmmArrayType(primitive.get(), 1);
             }
             return primitive.get();
         }
-        if (typeNode.getBoolean("isArray", false)) {
+        if (isArray) {
             return new JmmArrayType(new JmmClassType(name, false, false), 1);
         }
         return new JmmClassType(name, false, false);

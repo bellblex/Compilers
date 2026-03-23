@@ -61,10 +61,10 @@ param
 ;
 
 type
-    : name = INT ('[' ']')?
-    | name = BOOLEAN ('[' ']')?
+    : name = INT (isArray='[' ']')?
+    | name = BOOLEAN (isArray='[' ']')?
     | name = VOID
-    | name = ID ('[' ']')?
+    | name = ID (isArray='[' ']')?
     ;
 
 methodDecl locals[boolean isStatic=false]
