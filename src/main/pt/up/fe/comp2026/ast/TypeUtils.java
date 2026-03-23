@@ -78,6 +78,8 @@ public class TypeUtils {
             case PAREN_EXPR -> getExprType(expr.getChild(0));
             case NEW_ARRAY_EXPR -> new JmmArrayType(intType(), 1);
             case THIS_EXPR -> new JmmClassType(table.getFullyQualifiedName(), false, false);
+            case LENGTH_EXPR -> intType();
+            case ARRAY_ACCESS_EXPR -> getArrayAccessType(expr);
             default ->
                     throw new UnsupportedOperationException("Can't compute type for expression kind '" + expr.getKind() + "'");
         };
@@ -114,6 +116,18 @@ public class TypeUtils {
     }
 
     private JmmType getUnaryExprType(JmmNode unaryExpr) {return booleanType();}
+
+    private JmmType getArrayAccessType(JmmNode arrayAccessExpr) {
+
+        var arrayExpr = arrayAccessExpr.getChild(0);
+        var arrayType = getExprType(arrayExpr);
+
+        if (arrayType instanceof JmmArrayType arrType) {
+            return arrType.itemType();
+        }
+
+        throw new RuntimeException("Trying to access index of a non-array expression: " + arrayAccessExpr);
+    }
 
     private JmmType getVarExprType(JmmNode varRefExpr) {
 
