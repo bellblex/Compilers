@@ -7,11 +7,11 @@ import pt.up.fe.comp.jmm.ast.JmmNode;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.METHOD_DECL;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.VAR_REF_EXPR;
 
-public class UndeclaredVariable extends AnalysisVisitorWithTable {
+public class UndeclaredVariablePass extends AnalysisVisitorWithTable {
 
     private MethodSymbol currentMethod;
 
-    public UndeclaredVariable(SymbolTable table) {
+    public UndeclaredVariablePass(SymbolTable table) {
         super(table);
     }
 
