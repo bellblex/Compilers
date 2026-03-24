@@ -146,7 +146,7 @@ public class TypeUtils {
 
     public boolean isInt(JmmType type) { return type != null && type.equals(intType()); }
 
-    //public boolean isBoolean(JmmType type) { return type != null && type.equals(booleanType()); }
+    public boolean isBoolean(JmmType type) { return type != null && type.equals(booleanType()); }
 
     public boolean isArray(JmmType type) {return type instanceof JmmArrayType;}
 
@@ -160,7 +160,10 @@ public class TypeUtils {
     private boolean isImportedClassType(JmmType type) {
         if (!(type instanceof JmmClassType ct)) return false;
         var name = ct.name();
-        return table.getImportNames().contains(name) || table.isImplicitImport(name);
+        if (table.getImportNames().contains(name)) {
+            return table.getImportedSymbolTable(name).isEmpty();
+        }
+        return false;
     }
 
     public boolean isAssignable(JmmType destination, JmmType source) {
