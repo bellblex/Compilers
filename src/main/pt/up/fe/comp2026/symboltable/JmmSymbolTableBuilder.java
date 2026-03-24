@@ -72,28 +72,71 @@ public class JmmSymbolTableBuilder {
         if (declaredClasses.containsKey(className)) {
             reports.add(newError(root, "'" + className + "' is already defined in this compilation unit"));
         }
+
+        // Extract Super Qualified name and add if has super
+        var superClass = classDecl.getOptional("superName").orElse(null);
+
         declaredClasses.put(className, fullyQualifiedName);
 
 
         var methods = buildMethods(classDecl);
 
-        var symbolTable = new JmmSymbolTable(imports, fullyQualifiedName, null, Collections.emptyList(), methods, importer);
+        var fields = buildFields(classDecl);
+
+        var symbolTable = new JmmSymbolTable(imports, fullyQualifiedName, superClass, fields, methods, importer);
 
         return new SymbolTableBuilderResult(symbolTable, reports);
     }
 
-    private List<MethodSymbol> buildMethods(JmmNode classDecl) {
+    private List<Symbol> buildFields(JmmNode classDecl) {
+        var typeUtils = TypeUtils.with(null);
+        var seenNames = new java.util.HashSet<String>();
+        var fields = new java.util.ArrayList<Symbol>();
 
-        return classDecl.getChildren(METHOD_DECL).stream()
-                .map(this::buildMethod)
-                .toList();
+        for (var varDecl : classDecl.getChildren(VAR_DECL)) {
+            var name = varDecl.get(JmmAttributes.VAR_DECL.NAME);
 
+            if (!seenNames.add(name)) {
+                this.reports.add(pt.up.fe.comp.jmm.report.Report.newError(
+                        pt.up.fe.comp.jmm.report.Stage.SEMANTIC,
+                        Integer.parseInt(varDecl.get("lineStart")),
+                        Integer.parseInt(varDecl.get("colStart")),
+                        "Duplicate field name: " + name,
+                        null));
+                continue;
+            }
+
+            var typeNode = varDecl.getObject("typeNode", JmmNode.class);
+            fields.add(new Symbol(typeUtils.convertType(typeNode), name));
+        }
+
+        return fields;
     }
 
-    private MethodSymbol buildMethod(JmmNode method) {
+    private List<MethodSymbol> buildMethods(JmmNode classDecl) {
+        var methods = new ArrayList<MethodSymbol>();
+        var seenMethodSignatures = new HashSet<String>();
+
+        for (var methodDecl : classDecl.getChildren(METHOD_DECL)) {
+            var signature = methodDecl.get("name"); // or full signature if needed
+
+            if (!seenMethodSignatures.add(signature)) {
+                reports.add(newError(methodDecl, "Duplicate method signature '" + signature + "'"));
+                continue;
+            }
+
+            methods.add(buildMethod(methodDecl));
+        }
+
+            return methods;
+    }
+
+    private MethodSymbol buildMethod (JmmNode method){
         var methodName = method.get("name");
         var typeUtils = TypeUtils.with(null);
-        var returnType = typeUtils.convertType(method.getChild(0));
+
+        var returnTypeNode = method.getObject("returnType", JmmNode.class);
+        var returnType = typeUtils.convertType(returnTypeNode);
 
         var seenNames = new java.util.HashSet<String>();
         var params = new java.util.ArrayList<Symbol>();
@@ -104,11 +147,13 @@ public class JmmSymbolTableBuilder {
                 this.reports.add(pt.up.fe.comp.jmm.report.Report.newError(
                         pt.up.fe.comp.jmm.report.Stage.SEMANTIC,
                         Integer.parseInt(paramNode.get("lineStart")),
-                        Integer.parseInt(paramNode.get("columnStart")),
+                        Integer.parseInt(paramNode.get("colStart")),
                         "Duplicate parameter name: " + name,
                         null));
             }
-            params.add(new Symbol(typeUtils.convertType(paramNode.getChild(0)), name));
+
+            var paramTypeNode = paramNode.getObject("typeNode", JmmNode.class);
+            params.add(new Symbol(typeUtils.convertType(paramTypeNode), name));
         }
 
         var locals = new java.util.ArrayList<Symbol>();
@@ -118,11 +163,13 @@ public class JmmSymbolTableBuilder {
                 this.reports.add(pt.up.fe.comp.jmm.report.Report.newError(
                         pt.up.fe.comp.jmm.report.Stage.SEMANTIC,
                         Integer.parseInt(varDecl.get("lineStart")),
-                        Integer.parseInt(varDecl.get("columnStart")),
+                        Integer.parseInt(varDecl.get("colStart")),
                         "Duplicate variable name: " + name,
                         null));
             }
-            locals.add(new Symbol(typeUtils.convertType(varDecl.getChild(0)), name));
+
+            var localTypeNode = varDecl.getObject("typeNode", JmmNode.class);
+            locals.add(new Symbol(typeUtils.convertType(localTypeNode), name));
         }
 
         var visibility = Visibility.PUBLIC;
@@ -130,6 +177,4 @@ public class JmmSymbolTableBuilder {
 
         return new MethodSymbol(methodName, returnType, params, locals, isStatic, visibility);
     }
-
-
 }
