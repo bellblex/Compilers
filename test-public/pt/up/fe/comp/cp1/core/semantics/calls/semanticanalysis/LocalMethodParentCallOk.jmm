@@ -6,3 +6,4 @@ class LocalMethodParentCallOk extends Exception {
         return 0;
     }
 }
+
