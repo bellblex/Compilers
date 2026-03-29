@@ -186,14 +186,28 @@ public class TypeUtils {
             String currentClass = getCurrentClassSimpleName();
             String superClass = getCurrentSuperSimpleName();
 
-            if (superClass != null
-                    && srcName.equals(currentClass)
-                    && destName.equals(superClass)) {
-                return true;
-            }
+            if (superClass != null && srcName.equals(currentClass) && destName.equals(superClass)) return true;
+
+            if (isSubtypeOf(srcName, destName)) return true;
         }
 
         return false;
+    }
+
+    private boolean isSubtypeOf(String srcName, String destName) {
+        var srcTableOpt = table.getImplicitImport(srcName);
+        if (srcTableOpt.isEmpty()) {
+            srcTableOpt = table.getImportedSymbolTable(srcName);
+        }
+        if (srcTableOpt.isEmpty()) return false;
+
+        var superFqcn = srcTableOpt.get().getSuperFullyQualifiedName();
+        if (superFqcn == null) return false;
+
+        var superSimple = simpleName(superFqcn);
+        if (superSimple.equals(destName)) return true;
+
+        return isSubtypeOf(superSimple, destName);
     }
 
     // Class name helpers
