@@ -2,6 +2,7 @@ package pt.up.fe.comp2026.ast;
 
 import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.Signature;
+import pt.up.fe.comp.jmm.analysis.table.Symbol;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmArrayType;
@@ -77,6 +78,7 @@ public class TypeUtils {
             case PAREN_EXPR -> getExprType(expr.getChild(0));
             case UNARY_EXPR -> getUnaryExprType(expr);
             case ARRAY_ACCESS_EXPR -> getArrayAccessExprType(expr);
+            case MEMBER_ACCESS_EXPR -> getMemberAccessExprType(expr);
             default ->
                     throw new UnsupportedOperationException("Can't compute type for expression kind '" + expr.getKind() + "'");
         };
@@ -301,6 +303,36 @@ public class TypeUtils {
         if (importedTable.isPresent()) {
             return resolveImportedMethodByArgs(importedTable.get().getMethods(methodName), call)
                     .map(MethodSymbol::returnType)
+                    .orElse(null);
+        }
+
+        return null;
+    }
+
+    private JmmType getMemberAccessExprType(JmmNode expr) {
+        var target = expr.getChild(0);
+        var fieldName = expr.get("name");
+
+        var targetType = safeGetExprType(target);
+        if (!(targetType instanceof JmmClassType classType)) return null;
+
+        var targetClass = classType.name();
+        var currentClass = getCurrentClassSimpleName();
+
+        if (targetClass.equals(currentClass)) {
+            return table.getFields().stream()
+                    .filter(f -> f.name().equals(fieldName))
+                    .map(Symbol::type)
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        var importedTable = table.getImportedSymbolTable(targetClass);
+        if (importedTable.isPresent()) {
+            return importedTable.get().getFields().stream()
+                    .filter(f -> f.name().equals(fieldName))
+                    .map(Symbol::type)
+                    .findFirst()
                     .orElse(null);
         }
 
