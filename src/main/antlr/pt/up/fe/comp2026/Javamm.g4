@@ -47,8 +47,7 @@ packageDecl
 classDecl
     : CLASS name=ID (EXTENDS superName=ID)?
         '{'
-        varDecl*
-        methodDecl*
+        (varDecl|methodDecl)*
         '}'
     ;
 
