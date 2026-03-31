@@ -1,5 +1,6 @@
 package pt.up.fe.comp2026.ast;
 
+import com.sun.jdi.VoidType;
 import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.Signature;
 import pt.up.fe.comp.jmm.analysis.table.Symbol;
@@ -43,25 +44,27 @@ public class TypeUtils {
     public static JmmPrimitiveType voidType() { return JmmPrimitiveType.VOID; }
 
     public JmmType convertType(JmmNode typeNode) {
-        assert (TYPE.check(typeNode));
+        assert TYPE.check(typeNode);
 
         var name = typeNode.get("name");
+        var isArray = typeNode.getOptional("isArray").isPresent();
 
         var primitive = JmmPrimitiveType.fromString(name);
         if (primitive.isPresent()) {
-            if (typeNode.getBoolean("isArray", false)) {
-                return new JmmArrayType(primitive.get(), 1);
-            }
-            return primitive.get();
+            return isArray ? new JmmArrayType(primitive.get(), 1) : primitive.get();
         }
 
-        if (typeNode.getBoolean("isArray", false)) {
-            return new JmmArrayType(new JmmClassType(name, false, false), 1);
+        JmmType classType;
+        if (name.equals(getCurrentClassSimpleName()) || name.equals(table.getFullyQualifiedName())) {
+            classType = JmmClassType.ofInstance(table.getFullyQualifiedName(), false);
+        } else if (table.getImportNames().contains(name) || table.isImplicitImport(name)) {
+            classType = new JmmClassType(name, true, false);
+        } else {
+            classType = new JmmClassType(name, false, false);
         }
 
-        return new JmmClassType(name, false, false);
+        return isArray ? new JmmArrayType(classType, 1) : classType;
     }
-
     // Expression type resolution
 
     public JmmType getExprType(JmmNode expr) {
