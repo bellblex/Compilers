@@ -18,6 +18,7 @@ BOOLEAN: 'boolean';
 VOID: 'void';
 IF: 'if';
 ELSE: 'else';
+DO : 'do';
 WHILE: 'while';
 FOR : 'for';
 TRUE: 'true';
@@ -90,6 +91,7 @@ stmt
     : '{' stmt* '}' #CompoundStmt
     | IF '(' expr ')' stmt (ELSE stmt)? #IfStmt
     | WHILE '(' expr ')' stmt # WhileStmt
+    | DO stmt WHILE '(' expr ')' ';' #DoWhileStmt
     | FOR '(' forAssignment? ';' expr? ';' forAssignment? ')' stmt #ForStmt
     | var = ID '=' expr ';' #AssignStmt //
     | var=ID '[' expr ']' '=' expr ';' #ArrayAssignStmt
