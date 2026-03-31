@@ -83,7 +83,7 @@ visibility
 
 stmt
     : '{' stmt* '}' #CompoundStmt
-    | IF '(' expr ')' stmt ELSE stmt #IfStmt
+    | IF '(' expr ')' stmt (ELSE stmt)? #IfStmt
     | WHILE '(' expr ')' stmt # WhileStmt
     | var = ID '=' expr ';' #AssignStmt //
     | var=ID '[' expr ']' '=' expr ';' #ArrayAssignStmt
