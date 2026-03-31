@@ -36,6 +36,8 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
             return null;
         }
 
+        if (leftType == null || rightType == null) return null;
+
         switch (op) {
             case "+", "-", "*", "/" -> {
                 if (!isInt(leftType) || !isInt(rightType)) {
@@ -57,10 +59,6 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
                             "Operator '&&' requires operands of type boolean."));
                 }
             }
-
-            default -> {
-                // ignore unsupported for now
-            }
         }
 
         return null;
@@ -75,6 +73,8 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
         } catch (Exception e) {
             return null;
         }
+
+        if (operandType == null) return null;
 
         if (!isBoolean(operandType)) {
             addReport(newError(unaryExpr,

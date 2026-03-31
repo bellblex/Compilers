@@ -1,7 +1,9 @@
 package pt.up.fe.comp2026.ast;
 
+import com.sun.jdi.VoidType;
 import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.Signature;
+import pt.up.fe.comp.jmm.analysis.table.Symbol;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmArrayType;
@@ -42,25 +44,27 @@ public class TypeUtils {
     public static JmmPrimitiveType voidType() { return JmmPrimitiveType.VOID; }
 
     public JmmType convertType(JmmNode typeNode) {
-        assert (TYPE.check(typeNode));
+        assert TYPE.check(typeNode);
 
         var name = typeNode.get("name");
+        var isArray = typeNode.getOptional("isArray").isPresent();
 
         var primitive = JmmPrimitiveType.fromString(name);
         if (primitive.isPresent()) {
-            if (typeNode.getBoolean("isArray", false)) {
-                return new JmmArrayType(primitive.get(), 1);
-            }
-            return primitive.get();
+            return isArray ? new JmmArrayType(primitive.get(), 1) : primitive.get();
         }
 
-        if (typeNode.getBoolean("isArray", false)) {
-            return new JmmArrayType(new JmmClassType(name, false, false), 1);
+        JmmType classType;
+        if (name.equals(getCurrentClassSimpleName()) || name.equals(table.getFullyQualifiedName())) {
+            classType = JmmClassType.ofInstance(table.getFullyQualifiedName(), false);
+        } else if (table.getImportNames().contains(name) || table.isImplicitImport(name)) {
+            classType = new JmmClassType(name, true, false);
+        } else {
+            classType = new JmmClassType(name, false, false);
         }
 
-        return new JmmClassType(name, false, false);
+        return isArray ? new JmmArrayType(classType, 1) : classType;
     }
-
     // Expression type resolution
 
     public JmmType getExprType(JmmNode expr) {
@@ -77,6 +81,7 @@ public class TypeUtils {
             case PAREN_EXPR -> getExprType(expr.getChild(0));
             case UNARY_EXPR -> getUnaryExprType(expr);
             case ARRAY_ACCESS_EXPR -> getArrayAccessExprType(expr);
+            case MEMBER_ACCESS_EXPR -> getMemberAccessExprType(expr);
             default ->
                     throw new UnsupportedOperationException("Can't compute type for expression kind '" + expr.getKind() + "'");
         };
@@ -186,14 +191,28 @@ public class TypeUtils {
             String currentClass = getCurrentClassSimpleName();
             String superClass = getCurrentSuperSimpleName();
 
-            if (superClass != null
-                    && srcName.equals(currentClass)
-                    && destName.equals(superClass)) {
-                return true;
-            }
+            if (superClass != null && srcName.equals(currentClass) && destName.equals(superClass)) return true;
+
+            if (isSubtypeOf(srcName, destName)) return true;
         }
 
         return false;
+    }
+
+    private boolean isSubtypeOf(String srcName, String destName) {
+        var srcTableOpt = table.getImplicitImport(srcName);
+        if (srcTableOpt.isEmpty()) {
+            srcTableOpt = table.getImportedSymbolTable(srcName);
+        }
+        if (srcTableOpt.isEmpty()) return false;
+
+        var superFqcn = srcTableOpt.get().getSuperFullyQualifiedName();
+        if (superFqcn == null) return false;
+
+        var superSimple = simpleName(superFqcn);
+        if (superSimple.equals(destName)) return true;
+
+        return isSubtypeOf(superSimple, destName);
     }
 
     // Class name helpers
@@ -287,6 +306,36 @@ public class TypeUtils {
         if (importedTable.isPresent()) {
             return resolveImportedMethodByArgs(importedTable.get().getMethods(methodName), call)
                     .map(MethodSymbol::returnType)
+                    .orElse(null);
+        }
+
+        return null;
+    }
+
+    private JmmType getMemberAccessExprType(JmmNode expr) {
+        var target = expr.getChild(0);
+        var fieldName = expr.get("name");
+
+        var targetType = safeGetExprType(target);
+        if (!(targetType instanceof JmmClassType classType)) return null;
+
+        var targetClass = classType.name();
+        var currentClass = getCurrentClassSimpleName();
+
+        if (targetClass.equals(currentClass)) {
+            return table.getFields().stream()
+                    .filter(f -> f.name().equals(fieldName))
+                    .map(Symbol::type)
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        var importedTable = table.getImportedSymbolTable(targetClass);
+        if (importedTable.isPresent()) {
+            return importedTable.get().getFields().stream()
+                    .filter(f -> f.name().equals(fieldName))
+                    .map(Symbol::type)
+                    .findFirst()
                     .orElse(null);
         }
 

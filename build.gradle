@@ -68,6 +68,12 @@ sourceSets {
     }
 }
 
+test {
+    testLogging {
+        showStandardStreams = true
+    }
+}
+
 dependencies {
 
     implementation fileTree(dir: 'libs', include: ['*.jar'])
