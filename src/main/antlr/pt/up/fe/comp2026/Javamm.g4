@@ -11,6 +11,8 @@ RETURN : 'return' ;
 PACKAGE: 'package';
 IMPORT: 'import';
 PUBLIC: 'public';
+PRIVATE : 'private';
+PROTECTED : 'protected';
 EXTENDS: 'extends';
 BOOLEAN: 'boolean';
 VOID: 'void';
@@ -67,10 +69,16 @@ type
     ;
 
 methodDecl locals[boolean isStatic=false]
-    : (visibility=PUBLIC)? (STATIC {$isStatic=true;})?
+    : visibility? (STATIC {$isStatic=true;})?
         returnType = type name=ID
         '(' (param (',' param)*)? ')'
         '{' varDecl* stmt* '}'
+    ;
+
+visibility
+    : PUBLIC
+    | PRIVATE
+    | PROTECTED
     ;
 
 stmt
