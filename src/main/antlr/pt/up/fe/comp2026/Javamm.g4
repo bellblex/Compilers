@@ -117,10 +117,7 @@ expr
     | value=(TRUE | FALSE) #BooleanLiteral
     | value=INTEGER #IntegerLiteral //
     | THIS #ThisExpr
-<<<<<<< HEAD
     | method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
-=======
     | name=ID '(' (expr (',' expr)*)? ')' #ImplicitCallExpr
->>>>>>> origin/calls_extension
     | name=ID #VarRefExpr //
     ;
