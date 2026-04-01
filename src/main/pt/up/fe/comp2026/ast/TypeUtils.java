@@ -87,7 +87,7 @@ public class TypeUtils {
         };
     }
 
-    private JmmType safeGetExprType(JmmNode expr) {
+    public JmmType safeGetExprType(JmmNode expr) {
         try {
             return getExprType(expr);
         } catch (Exception e) {

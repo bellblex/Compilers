@@ -19,7 +19,29 @@ public class InvalidClassReferencePass extends AnalysisVisitorWithTable {
         addVisit(NEW_OBJECT_EXPR, this::visitNewObjectExpr);
         addVisit(CLASS_DECL, this::visitClassDecl);
     }
+    private String simpleName(String fqcn) {
+        var idx = fqcn.lastIndexOf('.');
+        return idx < 0 ? fqcn : fqcn.substring(idx + 1);
+    }
 
+    private boolean isImportedArgCompatible(pt.up.fe.comp.jmm.analysis.table.type.JmmType from,
+                                            pt.up.fe.comp.jmm.analysis.table.type.JmmType to) {
+        if (from.equals(to)) return true;
+
+        if (from.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.BOOLEAN))
+            return to.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.BOOLEAN);
+
+        if (from.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.INT)) {
+            var name = to.print() == null ? "" : to.print().toLowerCase();
+            return name.equals("int") || name.equals("long") || name.equals("short") || name.equals("byte");
+        }
+
+        if (from instanceof pt.up.fe.comp.jmm.analysis.table.type.impls.JmmClassType fc &&
+                to instanceof pt.up.fe.comp.jmm.analysis.table.type.impls.JmmClassType tc)
+            return fc.name().equals(tc.name());
+
+        return false;
+    }
     private Void visitType(JmmNode typeNode, SymbolTable unused) {
         String name = typeNode.get("name");
 
@@ -36,15 +58,55 @@ public class InvalidClassReferencePass extends AnalysisVisitorWithTable {
         return null;
     }
 
-    private Void visitNewObjectExpr(JmmNode newObjectExpr, SymbolTable unused) {
-        String name = newObjectExpr.get("name");
+    private Void visitNewObjectExpr(JmmNode newObj, SymbolTable unused) {
+        var className = newObj.get("name");
+        var currentClass = simpleName(table.getFullyQualifiedName());
 
-        if (isValidClassName(name)) {
+        if (className.equals(currentClass)) {
+            // própria classe — sem construtores explícitos, só aceita sem args
+            if (newObj.getNumChildren() > 0) {
+                // aceitar — Java-- não valida construtores da própria classe
+            }
             return null;
         }
 
-        addReport(newError(newObjectExpr,
-                "Cannot instantiate class '" + name + "' because it is not declared, imported, or implicitly available."));
+        var importedTableOpt = table.getImportedSymbolTable(className);
+        if (importedTableOpt.isPresent()) {
+            var argNodes = new java.util.ArrayList<JmmNode>();
+            for (int i = 0; i < newObj.getNumChildren(); i++) {
+                argNodes.add(newObj.getChild(i));
+            }
+
+            var importedTable = importedTableOpt.get();
+            var constructors = importedTable.getMethods("<init>");
+
+            if (!constructors.isEmpty()) {
+                boolean found = constructors.stream().anyMatch(ctor -> {
+                    var params = ctor.parameters();
+                    if (params.size() != argNodes.size()) return false;
+                    for (int i = 0; i < argNodes.size(); i++) {
+                        var argType = types.safeGetExprType(argNodes.get(i));
+                        if (argType == null || !isImportedArgCompatible(argType, params.get(i).type()))
+                            return false;
+                    }
+                    return true;
+                });
+
+                if (!found) {
+                    addReport(newError(newObj,
+                            "No constructor of '" + className + "' matches the given arguments"));
+                }
+            }
+            return null;
+        }
+
+        if (table.isImplicitImport(className)) {
+            return null;
+        }
+
+        addReport(newError(newObj,
+                "Class '" + className + "' cannot be instantiated because it is neither " +
+                        "the declared class nor an imported/implicit class"));
         return null;
     }
 

@@ -256,16 +256,13 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
     }
 
     private boolean isImportedArgCompatible(JmmType from, JmmType to) {
-        // exact type
         if (from.equals(to)) return true;
 
-        // booleans
         if (from.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.BOOLEAN)) {
             return to.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.BOOLEAN)
                     || normalizeTypeName(to).equals("boolean");
         }
 
-        // ints / numeric compatibility
         if (from.equals(pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType.INT)) {
             var toName = normalizeTypeName(to);
             return toName.equals("int")
@@ -275,7 +272,6 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
                     || toName.equals("integer");
         }
 
-        // class types
         if (from instanceof JmmClassType fromClass && to instanceof JmmClassType toClass) {
             if (fromClass.name().equals(toClass.name())) return true;
             if (fromClass.fullyQualifiedName().equals(toClass.fullyQualifiedName())) return true;
