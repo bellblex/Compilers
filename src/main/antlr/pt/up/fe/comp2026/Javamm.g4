@@ -107,6 +107,7 @@ expr
     | expr '[' expr ']' #ArrayAccessExpr
     | '(' expr ')' #ParenExpr
     | NEW INT '[' expr ']' #NewArrayExpr
+    | NEW name=ID '(' ')' #NewObjectExpr
     | THIS #ThisExpr
     | method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
     | name=ID #VarRefExpr //
