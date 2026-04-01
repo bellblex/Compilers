@@ -39,24 +39,31 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
         if (leftType == null || rightType == null) return null;
 
         switch (op) {
-            case "+", "-", "*", "/" -> {
+            case "+", "-", "*", "/", "%" -> {
                 if (!isInt(leftType) || !isInt(rightType)) {
                     addReport(newError(binaryExpr,
                             "Operator '" + op + "' requires operands of type int."));
                 }
             }
 
-            case "<" -> {
+            case "<", ">", "<=", ">=" -> {
                 if (!isInt(leftType) || !isInt(rightType)) {
                     addReport(newError(binaryExpr,
-                            "Operator '<' requires operands of type int."));
+                            "Operator '" + op + "' requires operands of type int."));
                 }
             }
 
-            case "&&" -> {
+            case "==", "!=" -> {
+                if (!leftType.equals(rightType)) {
+                    addReport(newError(binaryExpr,
+                            "Operator '" + op + "' requires operands of the same type."));
+                }
+            }
+
+            case "&&", "||" -> {
                 if (!isBoolean(leftType) || !isBoolean(rightType)) {
                     addReport(newError(binaryExpr,
-                            "Operator '&&' requires operands of type boolean."));
+                            "Operator '" + op + "' requires operands of type boolean."));
                 }
             }
         }
@@ -65,6 +72,7 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
     }
 
     private Void visitUnaryExpr(JmmNode unaryExpr, SymbolTable unused) {
+        String op = unaryExpr.get("op");
         JmmNode operand = unaryExpr.getChild(0);
 
         JmmType operandType;
@@ -76,9 +84,20 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
 
         if (operandType == null) return null;
 
-        if (!isBoolean(operandType)) {
-            addReport(newError(unaryExpr,
-                    "Operator '!' requires an operand of type boolean."));
+        switch (op) {
+            case "!" -> {
+                if (!isBoolean(operandType)) {
+                    addReport(newError(unaryExpr,
+                            "Operator '!' requires an operand of type boolean."));
+                }
+            }
+
+            case "+", "-", "++", "--" -> {
+                if (!isInt(operandType)) {
+                    addReport(newError(unaryExpr,
+                            "Operator '" + op + "' requires an operand of type int."));
+                }
+            }
         }
 
         return null;
