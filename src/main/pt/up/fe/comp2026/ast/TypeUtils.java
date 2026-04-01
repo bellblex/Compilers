@@ -245,15 +245,24 @@ public class TypeUtils {
         String operator = binaryExpr.get("op");
 
         return switch (operator) {
-            case "+", "-", "*", "/" -> intType();
-            case "<", "&&" -> JmmPrimitiveType.BOOLEAN;
+            case "+", "-", "*", "/", "%" -> intType();
+            case "<", ">", "<=", ">=", "==", "!=", "&&", "||" -> JmmPrimitiveType.BOOLEAN;
             default ->
                     throw new RuntimeException("Unknown operator '" + operator + "' of expression '" + binaryExpr + "'");
         };
     }
 
     private JmmType getUnaryExprType(JmmNode unaryExpr) {
-        return booleanType();
+        String op = unaryExpr.get("op");
+        
+        switch (op) {
+            case "!":
+                return booleanType();
+            case "+", "-", "++", "--":
+                return intType();
+            default:
+                return null;
+        }
     }
 
     private JmmType getVarExprType(JmmNode varRefExpr) {

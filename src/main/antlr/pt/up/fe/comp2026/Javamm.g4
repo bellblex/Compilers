@@ -100,11 +100,13 @@ stmt
     ;
 
 expr
-    : expr op= '&&' expr #BinaryExpr
-    | expr op= '<' expr #BinaryExpr
+    : expr op= '||' expr #BinaryExpr
+    | expr op= '&&' expr #BinaryExpr
+    | expr op= ('==' | '!=') expr #BinaryExpr
+    | expr op= ('<' | '>' | '<=' | '>=') expr #BinaryExpr
     | expr op= ('+' | '-') expr #BinaryExpr //
-    | expr op= ('*' | '/') expr #BinaryExpr //
-    | '!' expr #UnaryExpr
+    | expr op= ('*' | '/' | '%') expr #BinaryExpr //
+    | op= ('!' | '+' | '-' | '++' | '--') expr #UnaryExpr
     | expr '.' method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
     | expr '.' LENGTH #LengthExpr
     | expr '.' name=ID #MemberAccessExpr
