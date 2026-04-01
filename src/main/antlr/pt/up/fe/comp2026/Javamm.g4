@@ -111,10 +111,14 @@ expr
     | expr '[' expr ']' #ArrayAccessExpr
     | '(' expr ')' #ParenExpr
     | NEW INT '[' expr ']' #NewArrayExpr
-    | NEW name=ID '(' ')' #NewObjectExpr
+    | NEW name=ID '(' (expr (',' expr)*)? ')' #NewObjectExpr
     | value=(TRUE | FALSE) #BooleanLiteral
     | value=INTEGER #IntegerLiteral //
     | THIS #ThisExpr
+<<<<<<< HEAD
     | method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
+=======
+    | name=ID '(' (expr (',' expr)*)? ')' #ImplicitCallExpr
+>>>>>>> origin/calls_extension
     | name=ID #VarRefExpr //
     ;

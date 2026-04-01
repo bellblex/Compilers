@@ -7,7 +7,7 @@ import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmClassType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.symboltable.JmmSymbolTable;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.NEW_OBJECT_EXPR;
-
+import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 import java.util.ArrayList;
 import java.util.Optional;
 
@@ -23,6 +23,19 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
     protected void buildVisitor() {
         addVisit(METHOD_CALL_EXPR, this::visitMethodCall);
         addVisit(NEW_OBJECT_EXPR, this::visitNewObjectExpr);
+    }
+
+    private boolean isStaticCall(JmmNode target, String targetClass) {
+        if (!VAR_REF_EXPR.check(target)) return false;
+
+        var varName = target.get("name");
+        var currentClass = simpleName(table.getFullyQualifiedName());
+
+        if (varName.equals(currentClass)) return true;
+        if (table.getImportNames().contains(varName)) return true;
+        if (table.isImplicitImport(varName)) return true;
+
+        return false;
     }
 
     private Void visitMethodCall(JmmNode call, SymbolTable unused) {
@@ -129,6 +142,16 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
             }
         }
 
+        if (isStaticCall(target, targetClass)) {
+            if (!resolvedMethod.get().isStatic()) {
+                addReport(newError(call,
+                        "Cannot call non-static method '" + methodName +
+                                "' as a static method"));
+                return null;
+            }
+            target.put("isStaticRef", "true");
+        }
+
         return null;
     }
 
@@ -136,24 +159,53 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
         var className = newObj.get("name");
         var currentClass = simpleName(table.getFullyQualifiedName());
 
-        // instantiating the declared class is always valid
         if (className.equals(currentClass)) {
+            // Verifica argumentos do construtor da própria classe (se houver main)
+            // Por agora aceita qualquer argumento — a classe não declara construtores explícitos
             return null;
         }
 
-        // explicitly imported class
-        if (table.getImportedSymbolTable(className).isPresent()) {
+        var importedTableOpt = table.getImportedSymbolTable(className);
+        if (importedTableOpt.isPresent()) {
+            // Valida argumentos contra construtores disponíveis
+            var argNodes = new java.util.ArrayList<JmmNode>();
+            for (int i = 0; i < newObj.getNumChildren(); i++) {
+                argNodes.add(newObj.getChild(i));
+            }
+
+            if (!argNodes.isEmpty()) {
+                // Tenta encontrar construtor compatível
+                var importedTable = importedTableOpt.get();
+                var constructors = importedTable.getMethods("<init>");
+
+                if (!constructors.isEmpty()) {
+                    boolean found = constructors.stream().anyMatch(ctor -> {
+                        var params = ctor.parameters();
+                        if (params.size() != argNodes.size()) return false;
+                        for (int i = 0; i < argNodes.size(); i++) {
+                            var argType = types.getExprType(argNodes.get(i));
+                            if (argType == null || !isImportedArgCompatible(argType, params.get(i).type()))
+                                return false;
+                        }
+                        return true;
+                    });
+
+                    if (!found) {
+                        addReport(newError(newObj,
+                                "No constructor of '" + className + "' matches the given arguments"));
+                    }
+                }
+            }
             return null;
         }
 
-        // implicit java.lang class
         if (table.isImplicitImport(className)) {
             return null;
         }
 
         addReport(newError(newObj,
-                "Class '" + className + "' cannot be instantiated because it is neither the declared class nor an imported/implicit class"));
-
+                "Class '" + className + "' cannot be instantiated because it is neither " +
+                        "the declared class nor an imported/implicit class"));
         return null;
     }
 
