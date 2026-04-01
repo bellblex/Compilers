@@ -19,6 +19,8 @@ VOID: 'void';
 IF: 'if';
 ELSE: 'else';
 WHILE: 'while';
+DO : 'do';
+FOR : 'for';
 TRUE: 'true';
 FALSE: 'false';
 THIS : 'this' ;
@@ -87,8 +89,10 @@ forAssignment
 
 stmt
     : '{' stmt* '}' #CompoundStmt
-    | IF '(' expr ')' stmt ELSE stmt #IfStmt
+    | IF '(' expr ')' stmt (ELSE stmt)? #IfStmt
     | WHILE '(' expr ')' stmt # WhileStmt
+    | DO stmt WHILE '(' expr ')' ';' #DoWhileStmt
+    | FOR '(' forAssignment? ';' expr? ';' forAssignment? ')' stmt #ForStmt
     | var = ID '=' expr ';' #AssignStmt //
     | var=ID '[' expr ']' '=' expr ';' #ArrayAssignStmt
     | expr ';' #ExprStmt
@@ -108,6 +112,8 @@ expr
     | '(' expr ')' #ParenExpr
     | NEW INT '[' expr ']' #NewArrayExpr
     | NEW name=ID '(' ')' #NewObjectExpr
+    | value=(TRUE | FALSE) #BooleanLiteral
+    | value=INTEGER #IntegerLiteral //
     | THIS #ThisExpr
     | method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
     | name=ID #VarRefExpr //
