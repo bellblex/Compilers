@@ -161,7 +161,8 @@ public class JmmSymbolTableBuilder {
 
     private MethodSymbol buildMethod(JmmNode method) {
         var methodName = method.get("name");
-        var returnType = resolveType(method.getChild(0));
+        var returnTypeNode = method.getObject("returnType", JmmNode.class);
+        var returnType = resolveType(returnTypeNode);
 
         var seenNames = new HashSet<String>();
         var params = new ArrayList<Symbol>();
@@ -192,20 +193,16 @@ public class JmmSymbolTableBuilder {
     }
 
     private Visibility getVisibility(JmmNode methodDecl) {
-        var explicitVisibility = methodDecl.getOptional("visibility")
-                .map(v -> v.toUpperCase(Locale.ROOT))
-                .orElse("");
-
-        if (!explicitVisibility.isBlank()) {
-            try {
-                return Visibility.valueOf(explicitVisibility);
-            } catch (IllegalArgumentException ignored) {
-                // Fallback for grammars that only expose isPublic.
+        for (var child : methodDecl.getChildren()) {
+            if (PUBLIC_VISIBILITY.check(child)) {
+                return Visibility.PUBLIC;
             }
-        }
-
-        if (NodeUtils.getBooleanAttribute(methodDecl, "isPublic", "false")) {
-            return Visibility.PUBLIC;
+            if (PRIVATE_VISIBILITY.check(child)) {
+                return Visibility.PRIVATE;
+            }
+            if (PROTECTED_VISIBILITY.check(child)) {
+                return Visibility.PROTECTED;
+            }
         }
 
         return Visibility.PACKAGE_PROTECTED;

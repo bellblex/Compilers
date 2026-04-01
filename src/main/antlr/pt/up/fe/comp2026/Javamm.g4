@@ -78,9 +78,9 @@ methodDecl locals[boolean isStatic=false]
     ;
 
 visibility
-    : PUBLIC
-    | PRIVATE
-    | PROTECTED
+    : PUBLIC    #PublicVisibility
+    | PRIVATE   #PrivateVisibility
+    | PROTECTED #ProtectedVisibility
     ;
 
 forAssignment
