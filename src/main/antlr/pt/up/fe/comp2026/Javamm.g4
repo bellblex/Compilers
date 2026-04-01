@@ -85,13 +85,6 @@ forAssignment
     : var=ID '=' expr
     ;
 
-<<<<<<< HEAD
-=======
-forAssignment
-    : var=ID '=' expr
-    ;
-
->>>>>>> origin/ext-parser
 stmt
     : '{' stmt* '}' #CompoundStmt
     | IF '(' expr ')' stmt ELSE stmt #IfStmt
@@ -118,6 +111,3 @@ expr
     | method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
     | name=ID #VarRefExpr //
     ;
-
-
-
