@@ -169,49 +169,42 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
     }
 
     private Void visitNewObjectExpr(JmmNode newObj, SymbolTable unused) {
-        var className = newObj.get("name");
-        var currentClass = simpleName(table.getFullyQualifiedName());
+        String className = newObj.get("name");
+        String currentClass = simpleName(table.getFullyQualifiedName());
 
         if (className.equals(currentClass)) {
-            // Verifica argumentos do construtor da própria classe (se houver main)
-            // Por agora aceita qualquer argumento — a classe não declara construtores explícitos
             return null;
         }
 
         var importedTableOpt = table.getImportedSymbolTable(className);
         if (importedTableOpt.isPresent()) {
-            // Valida argumentos contra construtores disponíveis
-            var argNodes = new java.util.ArrayList<JmmNode>();
+            var argNodes = new ArrayList<JmmNode>();
             for (int i = 0; i < newObj.getNumChildren(); i++) {
                 argNodes.add(newObj.getChild(i));
             }
 
-            if (!argNodes.isEmpty()) {
-                // Tenta encontrar construtor compatível
-                var importedTable = importedTableOpt.get();
-                var constructors = importedTable.getMethods("<init>");
-
-                if (!constructors.isEmpty()) {
-                    boolean found = constructors.stream().anyMatch(ctor -> {
-                        var params = ctor.parameters();
-                        if (params.size() != argNodes.size()) return false;
-                        for (int i = 0; i < argNodes.size(); i++) {
-                            var argType = types.getExprType(argNodes.get(i));
-                            if (argType == null || !isImportedArgCompatible(argType, params.get(i).type()))
-                                return false;
-                        }
-                        return true;
-                    });
-
-                    if (!found) {
-                        addReport(newError(newObj,
-                                "No constructor of '" + className + "' matches the given arguments"));
+            var constructors = importedTableOpt.get().getMethods("<init>");
+            if (!constructors.isEmpty()) {
+                boolean found = constructors.stream().anyMatch(ctor -> {
+                    var params = ctor.parameters();
+                    if (params.size() != argNodes.size()) return false;
+                    for (int i = 0; i < argNodes.size(); i++) {
+                        var argType = types.getExprType(argNodes.get(i));
+                        if (argType == null || !isImportedArgCompatible(argType, params.get(i).type()))
+                            return false;
                     }
+                    return true;
+                });
+
+                if (!found) {
+                    addReport(newError(newObj,
+                            "No constructor of '" + className + "' matches the given arguments"));
                 }
             }
             return null;
         }
 
+        // Check if class is implicitly imported (e.g. java.lang)
         if (table.isImplicitImport(className)) {
             return null;
         }
