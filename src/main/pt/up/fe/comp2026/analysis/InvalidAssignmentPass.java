@@ -3,10 +3,10 @@ package pt.up.fe.comp2026.analysis;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
-import pt.up.fe.comp2026.analysis.AnalysisVisitorWithTable;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.ASSIGN_STMT;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.ARRAY_ASSIGN_STMT;
+import static pt.up.fe.comp2026.jmm.ast.JmmKind.FOR_ASSIGNMENT;
 
 public class InvalidAssignmentPass extends AnalysisVisitorWithTable {
 
@@ -18,6 +18,7 @@ public class InvalidAssignmentPass extends AnalysisVisitorWithTable {
     protected void buildVisitor() {
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
         addVisit(ARRAY_ASSIGN_STMT, this::visitArrayAssignStmt);
+        addVisit(FOR_ASSIGNMENT, this::visitForAssignment);
     }
 
     private Void visitAssignStmt(JmmNode assignStmt, SymbolTable unused) {
@@ -91,4 +92,32 @@ public class InvalidAssignmentPass extends AnalysisVisitorWithTable {
 
         return null;
     }
+
+    private Void visitForAssignment(JmmNode forAssignment, SymbolTable unused) {
+        String varName = forAssignment.get("var"); // pode fazer se uma helper porque é basicamente o msmo codigo do assignstmt de cima
+
+        JmmType leftType = getTypes().getVariableType(forAssignment, varName);
+        if (leftType == null) {
+            return null;
+        }
+
+        JmmNode rightExpr = forAssignment.getChild(0);
+
+        JmmType rightType;
+        try {
+            rightType = getTypes().getExprType(rightExpr);
+        } catch (Exception e) {
+            return null;
+        }
+
+        if (!getTypes().isAssignable(leftType, rightType)) {
+            addReport(newError(forAssignment,
+                    "Cannot assign value of type '" + rightType.print()
+                            + "' to variable '" + varName
+                            + "' of type '" + leftType.print() + "'."));
+        }
+
+        return null;
+    }
 }
+

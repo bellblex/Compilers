@@ -34,6 +34,7 @@ public class JmmAnalysisImpl implements JmmAnalysis {
                 new InvalidConditionPass(table),
                 new InvalidReturnPass(table),
                 new InvalidAssignmentPass(table),
+                new InvalidFieldInitializerPass(table),
                 new InvalidOperationPass(table)
         );
     }

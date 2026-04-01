@@ -76,11 +76,22 @@ methodDecl locals[boolean isStatic=false]
     ;
 
 visibility
-    : PUBLIC
-    | PRIVATE
-    | PROTECTED
+    : PUBLIC    #PublicVisibility
+    | PRIVATE   #PrivateVisibility
+    | PROTECTED #ProtectedVisibility
     ;
 
+forAssignment
+    : var=ID '=' expr
+    ;
+
+<<<<<<< HEAD
+=======
+forAssignment
+    : var=ID '=' expr
+    ;
+
+>>>>>>> origin/ext-parser
 stmt
     : '{' stmt* '}' #CompoundStmt
     | IF '(' expr ')' stmt ELSE stmt #IfStmt
@@ -103,9 +114,6 @@ expr
     | expr '[' expr ']' #ArrayAccessExpr
     | '(' expr ')' #ParenExpr
     | NEW INT '[' expr ']' #NewArrayExpr
-    | NEW name=ID '(' ')' #NewObjectExpr
-    | value=(TRUE | FALSE) #BooleanLiteral
-    | value=INTEGER #IntegerLiteral //
     | THIS #ThisExpr
     | method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
     | name=ID #VarRefExpr //
