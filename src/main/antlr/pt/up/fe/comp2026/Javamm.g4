@@ -100,20 +100,20 @@ stmt
     ;
 
 expr
-    : expr op= '||' expr #BinaryExpr
-    | expr op= '&&' expr #BinaryExpr
-    | expr op= ('==' | '!=') expr #BinaryExpr
-    | expr op= ('<' | '>' | '<=' | '>=') expr #BinaryExpr
-    | expr op= ('+' | '-') expr #BinaryExpr //
-    | expr op= ('*' | '/' | '%') expr #BinaryExpr //
-    | op= ('!' | '+' | '-' | '++' | '--') expr #UnaryExpr
-    | expr '.' method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
+    : expr '.' method=ID '(' (expr (',' expr)*)? ')' #MethodCallExpr
     | expr '.' LENGTH #LengthExpr
     | expr '.' name=ID #MemberAccessExpr
     | expr '[' expr ']' #ArrayAccessExpr
     | '(' expr ')' #ParenExpr
     | NEW INT '[' expr ']' #NewArrayExpr
     | NEW name=ID '(' (expr (',' expr)*)? ')' #NewObjectExpr
+    | op= ('!' | '+' | '-' | '++' | '--') expr #UnaryExpr
+    | expr op= ('*' | '/' | '%') expr #BinaryExpr //
+    | expr op= ('+' | '-') expr #BinaryExpr //
+    | expr op= ('<' | '>' | '<=' | '>=') expr #BinaryExpr
+    | expr op= ('==' | '!=') expr #BinaryExpr
+    | expr op= '&&' expr #BinaryExpr
+    | expr op= '||' expr #BinaryExpr
     | value=(TRUE | FALSE) #BooleanLiteral
     | value=INTEGER #IntegerLiteral //
     | THIS #ThisExpr

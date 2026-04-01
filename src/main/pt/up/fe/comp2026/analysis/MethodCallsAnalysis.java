@@ -9,6 +9,7 @@ import pt.up.fe.comp2026.symboltable.JmmSymbolTable;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.NEW_OBJECT_EXPR;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.METHOD_CALL_EXPR;
@@ -43,6 +44,7 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
         var target = call.getChild(0);
         var methodName = call.get("method");
         boolean importedCall = false;
+        var argNodes = new ArrayList<JmmNode>();
 
         var targetType = types.getExprType(target);
         if (targetType == null) {
@@ -51,19 +53,35 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
             return null;
         }
 
-        if (!(targetType instanceof JmmClassType classType)) {
-            addReport(newError(call,
-                    "Method call target must be an object or class, got '" + targetType + "'"));
-            return null;
+        var currentClass = simpleName(table.getFullyQualifiedName());
+
+        for (int i = 1; i < call.getNumChildren(); i++) {
+            argNodes.add(call.getChild(i));
         }
 
-        var targetClass = classType.name();
-        var currentClass = simpleName(table.getFullyQualifiedName());
+        Optional<MethodSymbol> fallbackLocalMethod = Optional.empty();
+        String targetClass = null;
+
+        if (targetType instanceof JmmClassType classType) {
+            targetClass = classType.name();
+        } else {
+            fallbackLocalMethod = resolveMethodInClassHierarchy(this.table, methodName, argNodes);
+
+            if (fallbackLocalMethod.isEmpty()) {
+                addReport(newError(call,
+                        "Method call target must be an object or class, got '" + targetType + "'"));
+                return null;
+            }
+
+            targetClass = currentClass;
+        }
 
         Optional<MethodSymbol> resolvedMethod;
 
-        if (targetClass.equals(currentClass)) {
-            resolvedMethod = resolveMethodInClassHierarchy(this.table, methodName);
+        if (fallbackLocalMethod.isPresent() || targetClass.equals(currentClass)) {
+            resolvedMethod = fallbackLocalMethod.isPresent()
+                    ? fallbackLocalMethod
+                    : resolveMethodInClassHierarchy(this.table, methodName, argNodes);
 
             if (resolvedMethod.isEmpty()) {
                 addReport(newError(call,
@@ -103,11 +121,6 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
         }
 
         var method = resolvedMethod.get();
-
-        var argNodes = new ArrayList<JmmNode>();
-        for (int i = 1; i < call.getNumChildren(); i++) {
-            argNodes.add(call.getChild(i));
-        }
 
         var params = method.parameters();
 
@@ -286,15 +299,33 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
         };
     }
 
-    private Optional<MethodSymbol> resolveMethodInClassHierarchy(JmmSymbolTable rootTable, String methodName) {
+    private Optional<MethodSymbol> resolveMethodInClassHierarchy(JmmSymbolTable rootTable, String methodName, List<JmmNode> argNodes) {
         Optional<SymbolTable> currentOpt = Optional.of(rootTable);
 
         while (currentOpt.isPresent()) {
             var current = currentOpt.get();
 
             var methods = current.getMethods(methodName);
-            if (!methods.isEmpty()) {
-                return Optional.of(methods.getFirst());
+            for (var method : methods) {
+                var params = method.parameters();
+                if (params.size() != argNodes.size()) {
+                    continue;
+                }
+
+                boolean compatible = true;
+                for (int i = 0; i < argNodes.size(); i++) {
+                    var argType = types.getExprType(argNodes.get(i));
+                    var paramType = params.get(i).type();
+
+                    if (argType == null || !isAssignable(argType, paramType)) {
+                        compatible = false;
+                        break;
+                    }
+                }
+
+                if (compatible) {
+                    return Optional.of(method);
+                }
             }
 
             var superFqcn = current.getSuperFullyQualifiedName();

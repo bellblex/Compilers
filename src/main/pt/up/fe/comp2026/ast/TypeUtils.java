@@ -297,27 +297,45 @@ public class TypeUtils {
 
         var target = call.getChild(0);
         var methodName = call.get("method");
+        var argNodes = new ArrayList<JmmNode>();
+        for (int i = 1; i < call.getNumChildren(); i++) {
+            argNodes.add(call.getChild(i));
+        }
 
         var targetType = getExprType(target);
-        if (!(targetType instanceof JmmClassType classType)) {
+        var currentClass = getCurrentClassSimpleName();
+
+        if (targetType == null) {
             return null;
         }
 
-        var targetClass = classType.name();
-        var currentClass = getCurrentClassSimpleName();
+        JmmClassType classType = null;
+        if (targetType instanceof JmmClassType ct) {
+            classType = ct;
+        }
 
-        if (targetClass.equals(currentClass) || targetClass.equals(getCurrentSuperSimpleName())) {
-            var resolved = resolveMethodInClassHierarchy(table, methodName);
+        if (classType != null) {
+            var targetClass = classType.name();
+
+            if (targetClass.equals(currentClass) || targetClass.equals(getCurrentSuperSimpleName())) {
+                var resolved = resolveMethodInClassHierarchy(table, methodName, argNodes);
+                return resolved.map(MethodSymbol::returnType).orElse(null);
+            }
+
+            var importedTable = table.getImportedSymbolTable(targetClass);
+            if (importedTable.isPresent()) {
+                return resolveImportedMethodByArgs(importedTable.get().getMethods(methodName), argNodes)
+                        .map(MethodSymbol::returnType)
+                        .orElse(null);
+            }
+
+            return null;
+        }
+
+        var resolved = resolveMethodInClassHierarchy(table, methodName, argNodes);
+        if (resolved.isPresent()) {
             return resolved.map(MethodSymbol::returnType).orElse(null);
         }
-
-        var importedTable = table.getImportedSymbolTable(targetClass);
-        if (importedTable.isPresent()) {
-            return resolveImportedMethodByArgs(importedTable.get().getMethods(methodName), call)
-                    .map(MethodSymbol::returnType)
-                    .orElse(null);
-        }
-
         return null;
     }
 
@@ -353,15 +371,33 @@ public class TypeUtils {
 
     // Method resolution helpers
 
-    private Optional<MethodSymbol> resolveMethodInClassHierarchy(JmmSymbolTable rootTable, String methodName) {
+    private Optional<MethodSymbol> resolveMethodInClassHierarchy(JmmSymbolTable rootTable, String methodName, List<JmmNode> argNodes) {
         Optional<SymbolTable> currentOpt = Optional.of(rootTable);
 
         while (currentOpt.isPresent()) {
             var current = currentOpt.get();
 
             var methods = current.getMethods(methodName);
-            if (!methods.isEmpty()) {
-                return Optional.of(methods.getFirst());
+            for (var method : methods) {
+                var params = method.parameters();
+                if (params.size() != argNodes.size()) {
+                    continue;
+                }
+
+                boolean compatible = true;
+                for (int i = 0; i < argNodes.size(); i++) {
+                    var argType = safeGetExprType(argNodes.get(i));
+                    var paramType = params.get(i).type();
+
+                    if (argType == null || !isAssignable(paramType, argType)) {
+                        compatible = false;
+                        break;
+                    }
+                }
+
+                if (compatible) {
+                    return Optional.of(method);
+                }
             }
 
             var superFqcn = current.getSuperFullyQualifiedName();
@@ -375,12 +411,7 @@ public class TypeUtils {
         return Optional.empty();
     }
 
-    private Optional<MethodSymbol> resolveImportedMethodByArgs(List<MethodSymbol> methods, JmmNode call) {
-        var argNodes = new ArrayList<JmmNode>();
-        for (int i = 1; i < call.getNumChildren(); i++) {
-            argNodes.add(call.getChild(i));
-        }
-
+    private Optional<MethodSymbol> resolveImportedMethodByArgs(List<MethodSymbol> methods, List<JmmNode> argNodes) {
         for (var method : methods) {
             var params = method.parameters();
 
