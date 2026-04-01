@@ -84,7 +84,7 @@ visibility
     ;
 
 forAssignment
-    : ID '=' expr
+    : var=ID '=' expr
     ;
 
 stmt
