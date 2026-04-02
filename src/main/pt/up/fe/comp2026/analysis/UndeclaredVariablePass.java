@@ -21,33 +21,34 @@ public class UndeclaredVariablePass extends AnalysisVisitorWithTable {
         addVisit(VAR_REF_EXPR, this::visitVarRefExpr);
     }
 
-    private Void visitMethodDecl(JmmNode method, SymbolTable table) {
+    private Void visitMethodDecl(JmmNode method, SymbolTable unused) {
         var signature = getTypes().getMethodDeclSignature(method);
-
-        var methodOpt = this.table.getMethod(signature);
-
-        if (methodOpt.isPresent()) {
-            currentMethod = methodOpt.get();
-            return null;
-        }
-
-        var methodName = method.get("name");
-        currentMethod = this.table.getMethods(methodName).stream().findFirst().orElse(null);
+        currentMethod = this.table.getMethod(signature)
+                .orElseGet(() -> this.table.getMethods(method.get("name")).stream().findFirst().orElse(null));
 
         return null;
     }
 
-    private Void visitVarRefExpr(JmmNode varRefExpr, SymbolTable table) {
+    private Void visitVarRefExpr(JmmNode varRefExpr, SymbolTable unused) {
         var name = varRefExpr.get("name");
 
         if (currentMethod != null) {
-            if (currentMethod.getParameter(name).isPresent()) return null;
-            if (currentMethod.getLocalVariable(name).isPresent()) return null;
+            if (currentMethod.getParameter(name).isPresent()) {
+                return null;
+            }
+
+            if (currentMethod.getLocalVariable(name).isPresent()) {
+                return null;
+            }
         }
 
-        if (this.table.getField(name).isPresent()) return null;
+        if (this.table.getField(name).isPresent()) {
+            return null;
+        }
 
-        if (this.table.getDeclaredClasses().contains(name)) return null;
+        if (this.table.getDeclaredClasses().contains(name)) {
+            return null;
+        }
 
         addReport(newError(varRefExpr, String.format("Variable '%s' does not exist.", name)));
         return null;

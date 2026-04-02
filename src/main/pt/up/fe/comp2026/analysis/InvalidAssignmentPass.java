@@ -3,6 +3,9 @@ package pt.up.fe.comp2026.analysis;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
+import pt.up.fe.comp2026.ast.AstUtils;
+
+import java.util.List;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.ASSIGN_STMT;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.ARRAY_ASSIGN_STMT;
@@ -23,28 +26,17 @@ public class InvalidAssignmentPass extends AnalysisVisitorWithTable {
 
     private Void visitAssignStmt(JmmNode assignStmt, SymbolTable unused) {
         String varName = assignStmt.get("var");
-
-        JmmType leftType = getTypes().getVariableType(assignStmt, varName);
-        if (leftType == null) {
-            return null;
-        }
-
         JmmNode rightExpr = assignStmt.getChild(0);
 
-        JmmType rightType;
-        try {
-            rightType = getTypes().getExprType(rightExpr);
-        } catch (Exception e) {
-            return null;
-        }
+        checkSimpleAssignment(assignStmt, varName, rightExpr);
+        return null;
+    }
 
-        if (!getTypes().isAssignable(leftType, rightType)) {
-            addReport(newError(assignStmt,
-                    "Cannot assign value of type '" + rightType.print()
-                            + "' to variable '" + varName
-                            + "' of type '" + leftType.print() + "'."));
-        }
+    private Void visitForAssignment(JmmNode forAssignment, SymbolTable unused) {
+        String varName = forAssignment.get("var");
+        JmmNode rightExpr = forAssignment.getChild(0);
 
+        checkSimpleAssignment(forAssignment, varName, rightExpr);
         return null;
     }
 
@@ -62,62 +54,57 @@ public class InvalidAssignmentPass extends AnalysisVisitorWithTable {
             return null;
         }
 
-        JmmNode indexExpr = arrayAssignStmt.getChild(0);
-        JmmNode valueExpr = arrayAssignStmt.getChild(1);
+        List<JmmNode> indexExprs = AstUtils.getArrayAssignIndexes(arrayAssignStmt);
+        JmmNode valueExpr = AstUtils.getArrayAssignValue(arrayAssignStmt);
 
-        JmmType indexType;
-        JmmType valueType;
+        for (JmmNode indexExpr : indexExprs) {
+            JmmType indexType = getTypes().safeGetExprType(indexExpr);
+            if (indexType == null) {
+                return null;
+            }
 
-        try {
-            indexType = getTypes().getExprType(indexExpr);
-            valueType = getTypes().getExprType(valueExpr);
-        } catch (Exception e) {
+            if (!getTypes().isInt(indexType)) {
+                addReport(newError(indexExpr, "Array index must have type int."));
+            }
+        }
+
+        JmmType targetType = getTypes().peelArrayDimensions(arrayType, indexExprs.size());
+        if (targetType == null) {
+            addReport(newError(arrayAssignStmt,
+                    "Too many indices used when assigning to array '" + varName + "'."));
             return null;
         }
 
-        if (!getTypes().isInt(indexType)) {
-            addReport(newError(indexExpr, "Array index must have type int."));
-        }
-
-        JmmType elementType = getTypes().getArrayElementType(arrayType);
-        if (elementType == null) {
+        JmmType valueType = getTypes().safeGetExprType(valueExpr);
+        if (valueType == null) {
             return null;
         }
 
-        if (!getTypes().isAssignable(elementType, valueType)) {
+        if (!getTypes().isAssignable(targetType, valueType)) {
             addReport(newError(valueExpr,
                     "Cannot assign value of type '" + valueType.print()
-                            + "' to array element of type '" + elementType.print() + "'."));
+                            + "' to array target of type '" + targetType.print() + "'."));
         }
 
         return null;
     }
 
-    private Void visitForAssignment(JmmNode forAssignment, SymbolTable unused) {
-        String varName = forAssignment.get("var"); // pode fazer se uma helper porque é basicamente o msmo codigo do assignstmt de cima
-
-        JmmType leftType = getTypes().getVariableType(forAssignment, varName);
+    private void checkSimpleAssignment(JmmNode assignmentNode, String varName, JmmNode rightExpr) {
+        JmmType leftType = getTypes().getVariableType(assignmentNode, varName);
         if (leftType == null) {
-            return null;
+            return;
         }
 
-        JmmNode rightExpr = forAssignment.getChild(0);
-
-        JmmType rightType;
-        try {
-            rightType = getTypes().getExprType(rightExpr);
-        } catch (Exception e) {
-            return null;
+        JmmType rightType = getTypes().safeGetExprType(rightExpr);
+        if (rightType == null) {
+            return;
         }
 
         if (!getTypes().isAssignable(leftType, rightType)) {
-            addReport(newError(forAssignment,
+            addReport(newError(assignmentNode,
                     "Cannot assign value of type '" + rightType.print()
                             + "' to variable '" + varName
                             + "' of type '" + leftType.print() + "'."));
         }
-
-        return null;
     }
 }
-

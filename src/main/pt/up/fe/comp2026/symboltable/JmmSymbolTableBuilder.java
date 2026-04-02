@@ -5,13 +5,12 @@ import pt.up.fe.comp.jmm.analysis.table.Symbol;
 import pt.up.fe.comp.jmm.analysis.table.Visibility;
 import pt.up.fe.comp.jmm.analysis.table.reflection.Importer;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
-import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmArrayType;
-import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmClassType;
-import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp.jmm.report.Report;
 import pt.up.fe.comp.jmm.report.Stage;
+import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.NodeUtils;
+import pt.up.fe.comp2026.ast.TypeNodeUtils;
 import pt.up.fe.comp2026.jmm.ast.JmmAttributes;
 import pt.up.fe.specs.util.SpecsCheck;
 
@@ -20,7 +19,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -38,9 +36,9 @@ public class JmmSymbolTableBuilder {
 
     private JmmSymbolTableBuilder(JmmNode root) {
         this.root = root;
-        reports = new ArrayList<>();
-        imports = new ArrayList<>();
-        declaredClasses = new HashMap<>();
+        this.reports = new ArrayList<>();
+        this.imports = new ArrayList<>();
+        this.declaredClasses = new HashMap<>();
         this.importer = Importer.fromThisClassPath();
     }
 
@@ -50,7 +48,8 @@ public class JmmSymbolTableBuilder {
                 NodeUtils.getLine(node),
                 NodeUtils.getColumn(node),
                 message,
-                null);
+                null
+        );
     }
 
     public static SymbolTableBuilderResult build(JmmNode root) {
@@ -89,7 +88,14 @@ public class JmmSymbolTableBuilder {
         var fields = buildFields(classDecl);
         var methods = buildMethods(classDecl);
 
-        var symbolTable = new JmmSymbolTable(imports, classQualifiedName, superQualifiedName, fields, methods, importer);
+        var symbolTable = new JmmSymbolTable(
+                imports,
+                classQualifiedName,
+                superQualifiedName,
+                fields,
+                methods,
+                importer
+        );
 
         return new SymbolTableBuilderResult(symbolTable, reports);
     }
@@ -121,7 +127,6 @@ public class JmmSymbolTableBuilder {
     }
 
     private List<Symbol> buildFields(JmmNode classDecl) {
-
         var fields = new ArrayList<Symbol>();
         var seenNames = new HashSet<String>();
 
@@ -133,14 +138,14 @@ public class JmmSymbolTableBuilder {
                 continue;
             }
 
-            fields.add(new Symbol(resolveType(fieldDecl.getChild(0)), fieldName));
+            var fieldTypeNode = AstUtils.getVarDeclTypeNode(fieldDecl);
+            fields.add(new Symbol(resolveType(fieldTypeNode), fieldName));
         }
 
         return fields;
     }
 
     private List<MethodSymbol> buildMethods(JmmNode classDecl) {
-
         var methods = new ArrayList<MethodSymbol>();
         var seenSignatures = new HashSet<String>();
 
@@ -161,7 +166,7 @@ public class JmmSymbolTableBuilder {
 
     private MethodSymbol buildMethod(JmmNode method) {
         var methodName = method.get("name");
-        var returnTypeNode = method.getObject("returnType", JmmNode.class);
+        var returnTypeNode = AstUtils.getMethodReturnTypeNode(method);
         var returnType = resolveType(returnTypeNode);
 
         var seenNames = new HashSet<String>();
@@ -169,21 +174,27 @@ public class JmmSymbolTableBuilder {
 
         for (var paramNode : method.getChildren(PARAM)) {
             var name = paramNode.get("name");
+
             if (!seenNames.add(name)) {
                 reports.add(newError(paramNode, "Duplicate parameter name: " + name));
                 continue;
             }
-            params.add(new Symbol(resolveType(paramNode.getChild(0)), name));
+
+            var paramTypeNode = AstUtils.getParamTypeNode(paramNode);
+            params.add(new Symbol(resolveType(paramTypeNode), name));
         }
 
         var locals = new ArrayList<Symbol>();
         for (var varDecl : method.getChildren(VAR_DECL)) {
             var name = varDecl.get("name");
+
             if (!seenNames.add(name)) {
                 reports.add(newError(varDecl, "Duplicate variable name: " + name));
                 continue;
             }
-            locals.add(new Symbol(resolveType(varDecl.getChild(0)), name));
+
+            var localTypeNode = AstUtils.getVarDeclTypeNode(varDecl);
+            locals.add(new Symbol(resolveType(localTypeNode), name));
         }
 
         var visibility = getVisibility(method);
@@ -211,24 +222,12 @@ public class JmmSymbolTableBuilder {
     private JmmType resolveType(JmmNode typeNode) {
         SpecsCheck.checkArgument(TYPE.check(typeNode), () -> "Expected TYPE node, got: " + typeNode);
 
-        var name = typeNode.get("name");
-        var isArray = typeNode.getOptional("isArray").isPresent();
-
-        var primitive = JmmPrimitiveType.fromString(name);
-        if (primitive.isPresent()) {
-            return isArray ? new JmmArrayType(primitive.get(), 1) : primitive.get();
-        }
-
-        JmmType classType;
-        if (name.equals(className) || name.equals(classQualifiedName)) {
-            classType = JmmClassType.ofInstance(classQualifiedName, false);
-        } else if (getImportedFullyQualifiedName(name).isPresent() || importer.isImplicitImport(name)) {
-            classType = new JmmClassType(name, true, false);
-        } else {
-            classType = new JmmClassType(name, false, false);
-        }
-
-        return isArray ? new JmmArrayType(classType, 1) : classType;
+        return TypeNodeUtils.fromTypeNode(
+                typeNode,
+                className,
+                classQualifiedName,
+                name -> getImportedFullyQualifiedName(name).isPresent() || importer.isImplicitImport(name)
+        );
     }
 
     private Optional<String> getImportedFullyQualifiedName(String simpleName) {

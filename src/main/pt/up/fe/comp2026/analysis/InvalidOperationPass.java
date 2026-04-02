@@ -3,7 +3,6 @@ package pt.up.fe.comp2026.analysis;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
-import pt.up.fe.comp2026.analysis.AnalysisVisitorWithTable;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.BINARY_EXPR;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.UNARY_EXPR;
@@ -26,28 +25,23 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
         JmmNode left = binaryExpr.getChild(0);
         JmmNode right = binaryExpr.getChild(1);
 
-        JmmType leftType;
-        JmmType rightType;
+        JmmType leftType = getTypes().safeGetExprType(left);
+        JmmType rightType = getTypes().safeGetExprType(right);
 
-        try {
-            leftType = getTypes().getExprType(left);
-            rightType = getTypes().getExprType(right);
-        } catch (Exception e) {
+        if (leftType == null || rightType == null) {
             return null;
         }
 
-        if (leftType == null || rightType == null) return null;
-
         switch (op) {
             case "+", "-", "*", "/", "%" -> {
-                if (!isInt(leftType) || !isInt(rightType)) {
+                if (!getTypes().isInt(leftType) || !getTypes().isInt(rightType)) {
                     addReport(newError(binaryExpr,
                             "Operator '" + op + "' requires operands of type int."));
                 }
             }
 
             case "<", ">", "<=", ">=" -> {
-                if (!isInt(leftType) || !isInt(rightType)) {
+                if (!getTypes().isInt(leftType) || !getTypes().isInt(rightType)) {
                     addReport(newError(binaryExpr,
                             "Operator '" + op + "' requires operands of type int."));
                 }
@@ -61,7 +55,7 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
             }
 
             case "&&", "||" -> {
-                if (!isBoolean(leftType) || !isBoolean(rightType)) {
+                if (!getTypes().isBoolean(leftType) || !getTypes().isBoolean(rightType)) {
                     addReport(newError(binaryExpr,
                             "Operator '" + op + "' requires operands of type boolean."));
                 }
@@ -75,25 +69,21 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
         String op = unaryExpr.get("op");
         JmmNode operand = unaryExpr.getChild(0);
 
-        JmmType operandType;
-        try {
-            operandType = getTypes().getExprType(operand);
-        } catch (Exception e) {
+        JmmType operandType = getTypes().safeGetExprType(operand);
+        if (operandType == null) {
             return null;
         }
 
-        if (operandType == null) return null;
-
         switch (op) {
             case "!" -> {
-                if (!isBoolean(operandType)) {
+                if (!getTypes().isBoolean(operandType)) {
                     addReport(newError(unaryExpr,
                             "Operator '!' requires an operand of type boolean."));
                 }
             }
 
             case "+", "-", "++", "--" -> {
-                if (!isInt(operandType)) {
+                if (!getTypes().isInt(operandType)) {
                     addReport(newError(unaryExpr,
                             "Operator '" + op + "' requires an operand of type int."));
                 }
@@ -101,13 +91,5 @@ public class InvalidOperationPass extends AnalysisVisitorWithTable {
         }
 
         return null;
-    }
-
-    private boolean isInt(JmmType type) {
-        return type != null && type.equals(getTypes().intType());
-    }
-
-    private boolean isBoolean(JmmType type) {
-        return type != null && type.equals(getTypes().booleanType());
     }
 }

@@ -27,7 +27,6 @@ public class JmmAnalysisImpl implements JmmAnalysis {
      */
     private List<AnalysisPass> buildPasses(SymbolTable table) {
         return List.of(
-                // TODO: Add your analysis passes here
                 new ImplicitThisPass(table),
                 new MethodCallsAnalysis(table),
                 new UndeclaredVariablePass(table),
@@ -36,7 +35,8 @@ public class JmmAnalysisImpl implements JmmAnalysis {
                 new InvalidReturnPass(table),
                 new InvalidAssignmentPass(table),
                 new InvalidFieldInitializerPass(table),
-                new InvalidOperationPass(table)
+                new InvalidOperationPass(table),
+                new ArrayPass(table)
         );
     }
 

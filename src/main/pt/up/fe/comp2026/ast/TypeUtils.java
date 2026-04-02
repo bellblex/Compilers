@@ -1,6 +1,5 @@
 package pt.up.fe.comp2026.ast;
 
-import com.sun.jdi.VoidType;
 import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.Signature;
 import pt.up.fe.comp.jmm.analysis.table.Symbol;
@@ -12,15 +11,11 @@ import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.symboltable.JmmSymbolTable;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 
-/**
- * Utility methods regarding types.
- */
 public class TypeUtils {
 
     private final JmmSymbolTable table;
@@ -41,31 +36,20 @@ public class TypeUtils {
         return JmmPrimitiveType.BOOLEAN;
     }
 
-    public static JmmPrimitiveType voidType() { return JmmPrimitiveType.VOID; }
+    public static JmmPrimitiveType voidType() {
+        return JmmPrimitiveType.VOID;
+    }
 
     public JmmType convertType(JmmNode typeNode) {
         assert TYPE.check(typeNode);
 
-        var name = typeNode.get("name");
-        var isArray = typeNode.getOptional("isArray").isPresent();
-
-        var primitive = JmmPrimitiveType.fromString(name);
-        if (primitive.isPresent()) {
-            return isArray ? new JmmArrayType(primitive.get(), 1) : primitive.get();
-        }
-
-        JmmType classType;
-        if (name.equals(getCurrentClassSimpleName()) || name.equals(table.getFullyQualifiedName())) {
-            classType = JmmClassType.ofInstance(table.getFullyQualifiedName(), false);
-        } else if (table.getImportNames().contains(name) || table.isImplicitImport(name)) {
-            classType = new JmmClassType(name, true, false);
-        } else {
-            classType = new JmmClassType(name, false, false);
-        }
-
-        return isArray ? new JmmArrayType(classType, 1) : classType;
+        return TypeNodeUtils.fromTypeNode(
+                typeNode,
+                getCurrentClassSimpleName(),
+                table.getFullyQualifiedName(),
+                name -> table.getImportNames().contains(name) || table.isImplicitImport(name)
+        );
     }
-    // Expression type resolution
 
     public JmmType getExprType(JmmNode expr) {
         return switch (expr.getKind()) {
@@ -75,7 +59,8 @@ public class TypeUtils {
             case VAR_REF_EXPR -> getVarExprType(expr);
             case THIS_EXPR -> getThisType();
             case NEW_OBJECT_EXPR -> getNewObjectExprType(expr);
-            case NEW_ARRAY_EXPR -> new JmmArrayType(JmmPrimitiveType.INT, 1);
+            case NEW_ARRAY_EXPR -> getNewArrayExprType(expr);
+            case ARRAY_INIT_EXPR -> getArrayInitExprType(expr);
             case METHOD_CALL_EXPR -> getMethodCallExprType(expr);
             case LENGTH_EXPR -> intType();
             case PAREN_EXPR -> getExprType(expr.getChild(0));
@@ -96,15 +81,14 @@ public class TypeUtils {
         }
     }
 
-    // Method Helpers
-
     public Signature getMethodDeclSignature(JmmNode methodDecl) {
         METHOD_DECL.check(methodDecl);
 
         var methodName = methodDecl.get("name");
 
         var params = methodDecl.getChildren(PARAM).stream()
-                .map(param -> convertType(param.getChild(0)))
+                .map(AstUtils::getParamTypeNode)
+                .map(this::convertType)
                 .toList();
 
         return new Signature(methodName, params);
@@ -125,49 +109,100 @@ public class TypeUtils {
         return table.getMethod(signature);
     }
 
-    // Variable type lookup
-
     public JmmType getVariableType(JmmNode contextNode, String varName) {
         var method = getCurrentMethod(contextNode);
 
         if (method.isPresent()) {
             var m = method.get();
-            for (var local : m.localVariables())
-                if (local.name().equals(varName)) return local.type();
-            for (var param : m.parameters())
-                if (param.name().equals(varName)) return param.type();
+
+            for (var local : m.localVariables()) {
+                if (local.name().equals(varName)) {
+                    return local.type();
+                }
+            }
+
+            for (var param : m.parameters()) {
+                if (param.name().equals(varName)) {
+                    return param.type();
+                }
+            }
         }
 
-        for (var field : table.getFields())
-            if (field.name().equals(varName)) return field.type();
+        for (var field : table.getFields()) {
+            if (field.name().equals(varName)) {
+                return field.type();
+            }
+        }
 
-        if (table.getImportNames().contains(varName) || table.isImplicitImport(varName))
+        if (varName.equals(getCurrentClassSimpleName())) {
+            return JmmClassType.ofStaticReference(varName, false);
+        }
+
+        if (table.getImportNames().contains(varName) || table.isImplicitImport(varName)) {
             return JmmClassType.ofStaticReference(varName, true);
+        }
 
         return null;
     }
 
-    // Type checks
+    public boolean isInt(JmmType type) {
+        return type != null && type.equals(intType());
+    }
 
-    public boolean isInt(JmmType type) { return type != null && type.equals(intType()); }
+    public boolean isBoolean(JmmType type) {
+        return type != null && type.equals(booleanType());
+    }
 
-    public boolean isBoolean(JmmType type) { return type != null && type.equals(booleanType()); }
+    public boolean isArray(JmmType type) {
+        return type instanceof JmmArrayType;
+    }
 
-    public boolean isArray(JmmType type) {return type instanceof JmmArrayType;}
+    public int getArrayDimensions(JmmType type) {
+        if (!(type instanceof JmmArrayType)) {
+            return 0;
+        }
 
-    public JmmType getArrayElementType(JmmType type) {
+        var printed = type.print();
+        int dims = 0;
+
+        for (int i = 0; i < printed.length() - 1; i++) {
+            if (printed.charAt(i) == '[' && printed.charAt(i + 1) == ']') {
+                dims++;
+            }
+        }
+
+        return dims;
+    }
+
+    public JmmType peelArrayDimensions(JmmType type, int count) {
         if (!(type instanceof JmmArrayType arrayType)) {
             return null;
         }
-        return arrayType.itemType();
+
+        int dims = getArrayDimensions(type);
+        if (count > dims) {
+            return null;
+        }
+
+        if (count == dims) {
+            return arrayType.itemType();
+        }
+
+        return new JmmArrayType(arrayType.itemType(), dims - count);
+    }
+
+    public JmmType getArrayElementType(JmmType type) {
+        return peelArrayDimensions(type, 1);
     }
 
     private boolean isImportedClassType(JmmType type) {
         if (!(type instanceof JmmClassType ct)) return false;
+
         var name = ct.name();
         if (table.getImportNames().contains(name)) {
             return table.getImportedSymbolTable(name).isEmpty();
         }
+
         return false;
     }
 
@@ -176,7 +211,6 @@ public class TypeUtils {
         if (destination.equals(source)) return true;
 
         if (isImportedClassType(destination) || isImportedClassType(source)) return true;
-
 
         if (destination instanceof JmmArrayType || source instanceof JmmArrayType) return false;
 
@@ -191,7 +225,9 @@ public class TypeUtils {
             String currentClass = getCurrentClassSimpleName();
             String superClass = getCurrentSuperSimpleName();
 
-            if (superClass != null && srcName.equals(currentClass) && destName.equals(superClass)) return true;
+            if (superClass != null && srcName.equals(currentClass) && destName.equals(superClass)) {
+                return true;
+            }
 
             if (isSubtypeOf(srcName, destName)) return true;
         }
@@ -215,8 +251,6 @@ public class TypeUtils {
         return isSubtypeOf(superSimple, destName);
     }
 
-    // Class name helpers
-
     public String getCurrentClassSimpleName() {
         var fqName = table.getFullyQualifiedName();
         return simpleName(fqName);
@@ -239,14 +273,12 @@ public class TypeUtils {
         return idx < 0 ? fqcn : fqcn.substring(idx + 1);
     }
 
-    // Expression type helpers
-
     private JmmType getBinExprType(JmmNode binaryExpr) {
         String operator = binaryExpr.get("op");
 
         return switch (operator) {
             case "+", "-", "*", "/", "%" -> intType();
-            case "<", ">", "<=", ">=", "==", "!=", "&&", "||" -> JmmPrimitiveType.BOOLEAN;
+            case "<", ">", "<=", ">=", "==", "!=", "&&", "||" -> booleanType();
             default ->
                     throw new RuntimeException("Unknown operator '" + operator + "' of expression '" + binaryExpr + "'");
         };
@@ -254,35 +286,40 @@ public class TypeUtils {
 
     private JmmType getUnaryExprType(JmmNode unaryExpr) {
         String op = unaryExpr.get("op");
-        
-        switch (op) {
-            case "!":
-                return booleanType();
-            case "+", "-", "++", "--":
-                return intType();
-            default:
-                return null;
-        }
+
+        return switch (op) {
+            case "!" -> booleanType();
+            case "+", "-", "++", "--" -> intType();
+            default -> null;
+        };
     }
 
     private JmmType getVarExprType(JmmNode varRefExpr) {
-        if (table == null) return null;
         var varName = varRefExpr.get("name");
         return getVariableType(varRefExpr, varName);
     }
 
-    private JmmType getArrayAccessExprType(JmmNode arrayAccessExpr) {
-        JmmType arrayType = getExprType(arrayAccessExpr.getChild(0));
+    private JmmType getNewArrayExprType(JmmNode expr) {
+        int dims = AstUtils.getNewArrayTotalDimensions(expr);
+        return new JmmArrayType(JmmPrimitiveType.INT, dims);
+    }
 
-        if (!(arrayType instanceof JmmArrayType jmmArrayType)) {
+    private JmmType getArrayInitExprType(JmmNode expr) {
+        int dims = AstUtils.getArrayInitDimensions(expr);
+        return new JmmArrayType(JmmPrimitiveType.INT, dims);
+    }
+
+    private JmmType getArrayAccessExprType(JmmNode arrayAccessExpr) {
+        JmmType arrayType = getExprType(AstUtils.getArrayAccessBase(arrayAccessExpr));
+
+        if (!(arrayType instanceof JmmArrayType)) {
             return null;
         }
 
-        return jmmArrayType.itemType();
+        return peelArrayDimensions(arrayType, 1);
     }
 
     private JmmType getThisType() {
-        if (table == null) return null;
         var fqcn = table.getFullyQualifiedName();
         return new JmmClassType(simpleName(fqcn), false, false);
     }
@@ -293,14 +330,9 @@ public class TypeUtils {
     }
 
     private JmmType getMethodCallExprType(JmmNode call) {
-        if (table == null) return null;
-
-        var target = call.getChild(0);
-        var methodName = call.get("method");
-        var argNodes = new ArrayList<JmmNode>();
-        for (int i = 1; i < call.getNumChildren(); i++) {
-            argNodes.add(call.getChild(i));
-        }
+        var target = AstUtils.getMethodCallTarget(call);
+        var methodName = AstUtils.getCallMethodName(call);
+        var argNodes = AstUtils.getMethodCallArgs(call);
 
         var targetType = getExprType(target);
         var currentClass = getCurrentClassSimpleName();
@@ -336,6 +368,7 @@ public class TypeUtils {
         if (resolved.isPresent()) {
             return resolved.map(MethodSymbol::returnType).orElse(null);
         }
+
         return null;
     }
 
@@ -368,8 +401,6 @@ public class TypeUtils {
 
         return null;
     }
-
-    // Method resolution helpers
 
     private Optional<MethodSymbol> resolveMethodInClassHierarchy(JmmSymbolTable rootTable, String methodName, List<JmmNode> argNodes) {
         Optional<SymbolTable> currentOpt = Optional.of(rootTable);
@@ -441,6 +472,17 @@ public class TypeUtils {
     private boolean isImportedArgCompatible(JmmType from, JmmType to) {
         if (from.equals(to)) return true;
 
+        if (from instanceof JmmArrayType fromArray && to instanceof JmmArrayType toArray) {
+            int fromDims = getArrayDimensions(fromArray);
+            int toDims = getArrayDimensions(toArray);
+
+            if (fromDims != toDims) {
+                return false;
+            }
+
+            return isImportedArgCompatible(fromArray.itemType(), toArray.itemType());
+        }
+
         if (from.equals(JmmPrimitiveType.BOOLEAN)) {
             return to.equals(JmmPrimitiveType.BOOLEAN)
                     || normalizeTypeName(to).equals("boolean");
@@ -461,6 +503,18 @@ public class TypeUtils {
         }
 
         return false;
+    }
+
+    public Optional<MethodSymbol> resolveMethodInCurrentHierarchy(String methodName, List<JmmNode> argNodes) {
+        return resolveMethodInClassHierarchy(table, methodName, argNodes);
+    }
+
+    public Optional<MethodSymbol> resolveBestImportedMethod(List<MethodSymbol> methods, List<JmmNode> argNodes) {
+        return resolveImportedMethodByArgs(methods, argNodes);
+    }
+
+    public boolean isImportedArgumentCompatible(JmmType from, JmmType to) {
+        return isImportedArgCompatible(from, to);
     }
 
     private String normalizeTypeName(JmmType type) {

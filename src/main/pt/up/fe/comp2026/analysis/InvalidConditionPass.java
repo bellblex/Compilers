@@ -3,7 +3,6 @@ package pt.up.fe.comp2026.analysis;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.JmmNode;
-import pt.up.fe.comp2026.ast.TypeUtils;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.DO_WHILE_STMT;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.EXPR;
@@ -45,7 +44,7 @@ public class InvalidConditionPass extends AnalysisVisitorWithTable {
                 .filter(EXPR::check)
                 .findFirst();
 
-        // for(;;) allowed ->> missing condition should not error
+        // for(;;) is allowed -> missing condition should not error
         if (conditionOpt.isEmpty()) {
             return null;
         }
@@ -55,20 +54,9 @@ public class InvalidConditionPass extends AnalysisVisitorWithTable {
     }
 
     private void checkConditionExpr(JmmNode condition, String message) {
-
-        JmmType conditionType;
-        try {
-            conditionType = getTypes().getExprType(condition);
-        } catch (Exception e) {
-            return;
-        }
-
-        if (!isBoolean(conditionType)) {
+        JmmType conditionType = getTypes().safeGetExprType(condition);
+        if (!getTypes().isBoolean(conditionType)) {
             addReport(newError(condition, message));
         }
-    }
-
-    private boolean isBoolean(JmmType type) {
-        return type != null && type.equals(TypeUtils.booleanType());
     }
 }
