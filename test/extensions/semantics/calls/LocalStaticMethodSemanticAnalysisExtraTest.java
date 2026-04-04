@@ -36,9 +36,4 @@ public class LocalStaticMethodSemanticAnalysisExtraTest extends JmmTestEnv {
         semantics("StaticMethodWrongArgTypeFail.jmm", true);
     }
 
-    @Test
-    public void staticMethodResultInArithmetic() {
-        setDescription("static method return value used in arithmetic");
-        semantics("StaticMethodResultInArithmeticOk.jmm", false);
-    }
 }

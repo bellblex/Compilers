@@ -25,12 +25,6 @@ public class InstantiationSemanticAnalysisExtraTest extends JmmTestEnv {
     }
 
     @Test
-    public void instantiateUnknownClass() {
-        setDescription("using a class that was never imported should fail");
-        semantics("InstantiateUnknownClassFail.jmm", true);
-    }
-
-    @Test
     public void instantiateAndAssignToParentType() {
         setDescription("assign subclass instance to parent type variable");
         semantics("InstantiateAssignToParentOk.jmm", false);

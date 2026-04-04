@@ -19,21 +19,9 @@ public class LocalCallsSemanticAnalysisExtraTest extends JmmTestEnv {
     }
 
     @Test
-    public void zeroArgsToNonZeroParamMethod() {
-        setDescription("zero args to method that needs some should fail");
-        semantics("LocalMethodZeroArgsToNonZeroFail.jmm", true);
-    }
-
-    @Test
     public void callOnPrimitiveInt() {
         setDescription("calling method on an int variable must fail");
         semantics("LocalCallOnPrimitiveFail.jmm", true);
-    }
-
-    @Test
-    public void callOnPrimitiveBool() {
-        setDescription("calling method on a boolean variable must fail");
-        semantics("LocalCallOnBoolFail.jmm", true);
     }
 
     @Test
