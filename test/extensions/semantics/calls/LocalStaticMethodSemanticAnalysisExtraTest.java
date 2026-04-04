@@ -3,12 +3,12 @@ package extensions.semantics.calls;
 import org.junit.Test;
 import pt.up.fe.comp.test.env.JmmTestEnv;
 
-public class LocalStaticMethodEdgeCasesTest extends JmmTestEnv {
+public class LocalStaticMethodSemanticAnalysisExtraTest extends JmmTestEnv {
 
     private static final String BASE_PATH = "extensions/semantics/calls/semanticanalysis/";
     private static final String RESOURCES_LOCATION = "test";
 
-    public LocalStaticMethodEdgeCasesTest() {
+    public LocalStaticMethodSemanticAnalysisExtraTest() {
         super(BASE_PATH, RESOURCES_LOCATION);
     }
 
