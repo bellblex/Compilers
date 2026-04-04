@@ -1,0 +1,12 @@
+package extensions.semantics.calls.semanticanalysis;
+
+class NonStaticCalledAsStaticFail {
+    int instanceMethod(int x) {
+        return x;
+    }
+
+    static void main(String[] args) {
+        int r;
+        r = N.instanceMethod(1);
+    }
+}

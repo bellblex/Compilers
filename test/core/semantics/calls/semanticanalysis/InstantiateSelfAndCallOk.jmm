@@ -1,0 +1,13 @@
+package core.semantics.calls.semanticanalysis;
+
+class InstantiateSelfAndCallOk {
+    int getValue() {
+        return 42;
+    }
+
+    int run() {
+        InstantiateSelfAndCallOk other;
+        other = new InstantiateSelfAndCallOk();
+        return other.getValue();
+    }
+}

@@ -1,0 +1,10 @@
+package extensions.semantics.calls.semanticanalysis;
+
+import examples.Pair;
+
+class NewWithArgsExpressionOk {
+    void foo() {
+        Pair p;
+        p = new Pair(1 + 1, 2 * 3);
+    }
+}

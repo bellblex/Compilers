@@ -1,0 +1,14 @@
+package core.semantics.calls.semanticanalysis;
+
+import examples.Quicksort;
+
+class InstantiateAndCallOk {
+    int run() {
+        Quicksort q;
+        int[] arr;
+        arr = new int[3];
+        q = new Quicksort();
+        q.quicksort(arr);
+        return 0;
+    }
+}

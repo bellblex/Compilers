@@ -1,0 +1,12 @@
+package extensions.semantics.calls.semanticanalysis;
+
+class StaticMethodResultInArithmeticOk {
+    static int get() {
+        return 10;
+    }
+
+    static void main(String[] args) {
+        int r;
+        r = N.get() + N.get();
+    }
+}

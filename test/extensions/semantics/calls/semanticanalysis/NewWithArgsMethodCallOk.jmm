@@ -1,0 +1,14 @@
+package extensions.semantics.calls.semanticanalysis;
+
+import examples.Pair;
+
+class NewWithArgsMethodCallOk {
+    int getVal() {
+        return 5;
+    }
+
+    void foo() {
+        Pair p;
+        p = new Pair(this.getVal(), this.getVal());
+    }
+}

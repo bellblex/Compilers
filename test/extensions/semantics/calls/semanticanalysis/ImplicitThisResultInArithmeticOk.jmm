@@ -1,0 +1,13 @@
+package extensions.semantics.calls.semanticanalysis;
+
+class ImplicitThisResultInArithmeticOk {
+    int getValue() {
+        return 10;
+    }
+
+    int run() {
+        int x;
+        x = getValue() + getValue();
+        return x;
+    }
+}

@@ -1,0 +1,13 @@
+package core.semantics.calls.semanticanalysis;
+
+class LocalMethodArrayAsIntFail {
+    int needsInt(int x) {
+        return x;
+    }
+
+    int run() {
+        int[] arr;
+        arr = new int[3];
+        return this.needsInt(arr);
+    }
+}

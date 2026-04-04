@@ -1,0 +1,11 @@
+package core.semantics.calls.semanticanalysis;
+
+import examples.Quicksort;
+
+class InstantiateAssignToParentOk extends Quicksort {
+    int run() {
+        Quicksort q;
+        q = new InstantiateAssignToParentOk();
+        return 0;
+    }
+}

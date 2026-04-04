@@ -1,0 +1,11 @@
+package core.semantics.calls.semanticanalysis;
+
+class LocalMethodTooManyArgsFail {
+    int single(int x) {
+        return x;
+    }
+
+    int run() {
+        return this.single(1, 2, 3);
+    }
+}

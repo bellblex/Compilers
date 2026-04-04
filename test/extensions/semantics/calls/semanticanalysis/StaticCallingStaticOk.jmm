@@ -1,0 +1,15 @@
+package extensions.semantics.calls.semanticanalysis;
+
+class StaticCallingStaticOk {
+    static int twice(int x) {
+        return x;
+    }
+
+    static int quad(int x) {
+        return StaticCallingStaticOk.twice(StaticCallingStaticOk.twice(x));
+    }
+
+    int run() {
+        return StaticCallingStaticOk.quad(3);
+    }
+}

@@ -1,0 +1,11 @@
+package core.semantics.calls.semanticanalysis;
+
+class LocalCallResultAsArgOk {
+    int identity(int x) {
+        return x;
+    }
+
+    int run() {
+        return this.identity(this.identity(7));
+    }
+}

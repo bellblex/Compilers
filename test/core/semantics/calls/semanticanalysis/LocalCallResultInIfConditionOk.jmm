@@ -1,0 +1,17 @@
+package core.semantics.calls.semanticanalysis;
+
+class LocalCallResultInIfConditionOk {
+    boolean isReady() {
+        return true;
+    }
+
+    int run() {
+        int x;
+        x = 0;
+        if (this.isReady())
+            x = 1;
+        else
+            x = 0;
+        return x;
+    }
+}

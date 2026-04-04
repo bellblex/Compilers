@@ -1,0 +1,9 @@
+package core.semantics.calls.semanticanalysis;
+
+class LocalCallOnPrimitiveFail {
+    int run() {
+        int x;
+        x = 5;
+        return x.foo();
+    }
+}

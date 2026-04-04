@@ -1,0 +1,11 @@
+package extensions.semantics.calls.semanticanalysis;
+
+import examples.Quicksort;
+
+class NewWithArgsImmediateCallOk {
+    void foo() {
+        int[] arr;
+        arr = new int[3];
+        new Quicksort().quicksort(arr);
+    }
+}

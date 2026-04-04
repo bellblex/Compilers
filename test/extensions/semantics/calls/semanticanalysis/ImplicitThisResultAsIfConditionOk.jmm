@@ -1,0 +1,17 @@
+package extensions.semantics.calls.semanticanalysis;
+
+class ImplicitThisResultAsIfConditionOk {
+    boolean isReady() {
+        return true;
+    }
+
+    int run() {
+        int x;
+        x = 0;
+        if (isReady())
+            x = 1;
+        else
+            x = 0;
+        return x;
+    }
+}

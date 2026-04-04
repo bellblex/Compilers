@@ -1,0 +1,11 @@
+package extensions.semantics.calls.semanticanalysis;
+
+class ImplicitThisTooManyArgsFail {
+    int single(int x) {
+        return x;
+    }
+
+    int run() {
+        return single(1, 2, 3);
+    }
+}

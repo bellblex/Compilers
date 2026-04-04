@@ -1,0 +1,11 @@
+package extensions.semantics.calls.semanticanalysis;
+
+class ImplicitThisWrongArgCountFail {
+    int add(int a, int b) {
+        return a;
+    }
+
+    int run() {
+        return add(1);
+    }
+}
