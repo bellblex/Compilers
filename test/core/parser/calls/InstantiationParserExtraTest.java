@@ -3,13 +3,12 @@ package core.parser.calls;
 import org.junit.Test;
 import pt.up.fe.comp.test.env.JmmTestEnv;
 
-import static pt.up.fe.comp.cp1.core.parser.RulesNames.EXPRESSION;
 import static pt.up.fe.comp.cp1.core.parser.RulesNames.STATEMENT;
 import static pt.up.fe.comp.cp1.core.parser.RulesNames.CLASS;
 
-public class InstantiationParserEdgeCasesTest extends JmmTestEnv {
+public class InstantiationParserExtraTest extends JmmTestEnv {
 
-    public InstantiationParserEdgeCasesTest() {
+    public InstantiationParserExtraTest() {
         super("", "");
     }
 
