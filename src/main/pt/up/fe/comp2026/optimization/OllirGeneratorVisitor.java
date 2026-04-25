@@ -3,16 +3,12 @@ package pt.up.fe.comp2026.optimization;
 import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
-import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmArrayType;
-import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmPrimitiveType;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
-import pt.up.fe.comp.jmm.utils.Attributes;
-import pt.up.fe.comp2026.ast.AccessType;
-import pt.up.fe.comp2026.ast.NodeUtils;
+import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.TypeUtils;
+import pt.up.fe.comp2026.ast.VisibilityModifier;
 import pt.up.fe.comp2026.jmm.ast.JmmAttributes;
-import pt.up.fe.specs.util.utilities.StringLines;
 
 import java.util.stream.Collectors;
 
@@ -24,19 +20,13 @@ import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
     private static final String SPACE = " ";
-    private static final String ASSIGN = ":=";
-    private final String END_STMT = ";\n";
-    private final String NL = "\n";
-    private final String L_BRACKET = " {\n";
-    private final String R_BRACKET = "}\n";
-
+    private static final String END_STMT = ";\n";
+    private static final String NL = "\n";
 
     private final SymbolTable table;
 
     private final TypeUtils types;
     private final OptUtils ollirTypes;
-
-
     private final OllirExprGeneratorVisitor exprVisitor;
 
     private MethodSymbol currentMethod;
@@ -45,190 +35,288 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         this.table = table;
         this.types = new TypeUtils(table);
         this.ollirTypes = new OptUtils(types);
-        exprVisitor = new OllirExprGeneratorVisitor(table, ollirTypes);
-        currentMethod = null;
+        this.exprVisitor = new OllirExprGeneratorVisitor(table, ollirTypes);
+        this.currentMethod = null;
     }
-
 
     @Override
     protected void buildVisitor() {
-
         addVisit(PROGRAM, this::visitProgram);
         addVisit(PACKAGE_DECL, this::visitPackageDecl);
+        addVisit(IMPORT_DECL, this::visitImportDecl);
         addVisit(CLASS_DECL, this::visitClass);
+
         addVisit(VAR_DECL, this::simpleVarDecl);
         addVisit(PARAM, this::visitParam);
         addVisit(METHOD_DECL, this::visitMethodDecl);
+
         addVisit(RETURN_STMT, this::visitReturn);
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
-//        setDefaultVisit(this::defaultVisit);
+
+        setDefaultVisit(this::defaultVisit);
     }
 
+    private String visitProgram(JmmNode node, Void unused) {
+        StringBuilder code = new StringBuilder();
 
-    private String simpleVarDecl(JmmNode varDecl, Void unused) {
-        return varDecl.get("name") + ollirTypes.toOllirType(varDecl.getObject("typeNode", JmmNode.class)) + ";";
-    }
-
-    private String visitParam(JmmNode varDecl, Void unused) {
-        return varDecl.get("name") + ollirTypes.toOllirType(varDecl.getObject("typeNode", JmmNode.class));
-    }
-
-
-
-    private String visitPackageDecl(JmmNode packageDecl, Void unused) {
-        return "package " + String.join(".", packageDecl.getObjectAsList("path", String.class)) + ";\n";
-    }
-
-
-    private String visitAssignStmt(JmmNode node, Void unused) {
-        // TODO: Several hard-coded things, should be rewritten
-
-        var rhs = exprVisitor.visit(node.getChild(0));
-
-        // code to compute self
-        // statement has type of lhs
-        var varName = node.get(JmmAttributes.ASSIGN_STMT.VAR);
-        JmmType thisType = TypeUtils.intType();
-        String typeString = ollirTypes.toOllirType(thisType);
-        var varCode = ollirTypes.sanitizeId(varName) + typeString;
-
-
-        var code = new StringBuilder();
-
-        // code to compute the children
-        code.append(rhs.getComputation());
-
-        code.append(varCode);
-        code.append(SPACE);
-
-        code.append(ASSIGN);
-        code.append(typeString);
-        code.append(SPACE);
-
-        code.append(rhs.getCode());
-
-        code.append(END_STMT);
+        node.getChildren().stream()
+                .map(this::visit)
+                .forEach(code::append);
 
         return code.toString();
     }
 
-    private String visitReturn(JmmNode node, Void unused) {
+    private String visitPackageDecl(JmmNode packageDecl, Void unused) {
+        return "package "
+                + String.join(".", packageDecl.getObjectAsList(JmmAttributes.PACKAGE_DECL.PATH.getKey(), String.class))
+                + ";\n";
+    }
 
-        System.out.println("[TODO] OllirGeneratorVisitor.visitReturn(): Assuming always returns an integer expression, needs to be expanded");
-        JmmType retType = TypeUtils.intType();
-        var expr = exprVisitor.visit(node.getChild(0));
+    private String visitImportDecl(JmmNode importDecl, Void unused) {
+        return "import "
+                + String.join(".", importDecl.getObjectAsList(JmmAttributes.IMPORT_DECL.PATH.getKey(), String.class))
+                + ";\n";
+    }
 
-
+    private String visitClass(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
 
-        code.append(expr.getComputation());
-        code.append("ret");
-        code.append(ollirTypes.toOllirType(retType));
-        code.append(SPACE);
+        code.append(NL);
+        code.append(ollirTypes.sanitizeId(table.getClassName()));
 
-        code.append(expr.getCode());
+        var superName = table.getSuper();
+        if (superName != null && !superName.isBlank()) {
+            code.append(" extends ").append(ollirTypes.sanitizeId(superName));
+        }
 
-        code.append(END_STMT);
+        code.append(" {\n\n");
+
+        /*
+         * Fields must be emitted at the beginning of the class.
+         *
+         * This handles the arbitrary-position requirement because the source grammar allows:
+         * (varDecl | methodDecl)*
+         */
+        for (var field : AstUtils.getClassFields(node)) {
+            code.append("   ").append(buildFieldDecl(field));
+        }
+
+        if (!AstUtils.getClassFields(node).isEmpty()) {
+            code.append(NL);
+        }
+
+        code.append(buildConstructor(node));
+        code.append(NL);
+
+        for (var method : AstUtils.getClassMethods(node)) {
+            code.append(visit(method));
+        }
+
+        code.append("}\n");
+
+        return code.toString();
+    }
+
+    private String buildFieldDecl(JmmNode varDecl) {
+        var fieldName = ollirTypes.sanitizeId(varDecl.get(JmmAttributes.VAR_DECL.NAME.getKey()));
+        var fieldType = ollirTypes.toOllirType(AstUtils.getVarDeclTypeNode(varDecl));
+
+        /*
+         * Your grammar does not support field visibility:
+         *
+         * varDecl : typeNode=type name=ID ('=' expr)? ';'
+         *
+         * So do not emit public/private/protected for fields.
+         */
+        return ".field " + fieldName + fieldType + END_STMT;
+    }
+
+    private String buildConstructor(JmmNode classNode) {
+        StringBuilder code = new StringBuilder();
+
+        code.append("   .construct ")
+                .append(ollirTypes.sanitizeId(table.getClassName()))
+                .append("().V {\n");
+
+        code.append("      invokespecial(this, \"<init>\").V;\n");
+
+        /*
+         * Field initializers are emitted inside the constructor.
+         */
+        for (var field : AstUtils.getClassFields(classNode)) {
+            var initializer = AstUtils.getVarDeclInitializer(field);
+
+            if (initializer.isEmpty()) {
+                continue;
+            }
+
+            var expr = exprVisitor.visit(initializer.get());
+
+            code.append(indent(expr.getComputation(), "      "));
+
+            var fieldName = ollirTypes.sanitizeId(field.get(JmmAttributes.VAR_DECL.NAME.getKey()));
+            var fieldType = ollirTypes.toOllirType(AstUtils.getVarDeclTypeNode(field));
+
+            code.append("      putfield(this, ")
+                    .append(fieldName)
+                    .append(fieldType)
+                    .append(", ")
+                    .append(expr.getCode())
+                    .append(").V;\n");
+        }
+
+        code.append("   }\n");
 
         return code.toString();
     }
 
     private String visitMethodDecl(JmmNode node, Void unused) {
-
         currentMethod = table.getMethod(TypeUtils.with(table).getMethodDeclSignature(node)).orElseThrow();
 
-        StringBuilder code = new StringBuilder(".method ");
+        StringBuilder code = new StringBuilder();
 
-        boolean isPublic = NodeUtils.getBooleanAttribute(node, "isPublic", "false");
+        code.append("   .method ");
 
-        if (isPublic) {
-            code.append("public ");
-        }
+        code.append(toOllirVisibility(AstUtils.getMethodVisibility(node)));
 
-        if (node.getObject("isStatic", Boolean.class)) {
+        if (AstUtils.isStaticMethod(node)) {
             code.append("static ");
         }
 
-        // name
-        var name = ollirTypes.sanitizeId(node.get("name"));
-        code.append(name);
+        var methodName = ollirTypes.sanitizeId(node.get(JmmAttributes.METHOD_DECL.NAME.getKey()));
+        code.append(methodName);
 
-        // params
-        // TODO: Hardcoded for a single parameter, needs to be expanded
-        var paramsCode = visit(node.getChild(1));
-        code.append("(" + paramsCode + ")");
+        var paramsCode = node.getChildren(PARAM).stream()
+                .map(this::visit)
+                .collect(Collectors.joining(", "));
 
-        // type
-        var retType = ollirTypes.toOllirType(currentMethod.returnType());//table.getReturnType(node.get("name")));
+        code.append("(").append(paramsCode).append(")");
+
+        var retType = ollirTypes.toOllirType(currentMethod.returnType());
         code.append(retType);
-        code.append(L_BRACKET);
+
+        code.append(" {\n");
 
         var stmts = node.getChildren(STMT);
-        if (!stmts.isEmpty()) {
-            // rest of its children stmts
-            var stmtsCode = stmts.stream().map(this::visit).collect(Collectors.joining("\n   ", "   ", ""));
-            code.append(stmtsCode);
+
+        for (var stmt : stmts) {
+            code.append(indent(visit(stmt), "      "));
         }
 
-        code.append(R_BRACKET);
-        code.append(NL);
+        if (types.isVoid(currentMethod.returnType())
+                && stmts.stream().noneMatch(RETURN_STMT::check)) {
+            code.append("      ret.V;\n");
+        }
+
+        code.append("   }\n\n");
 
         currentMethod = null;
 
         return code.toString();
     }
 
-    private String visitClass(JmmNode node, Void unused) {
+    private String simpleVarDecl(JmmNode varDecl, Void unused) {
+        return ollirTypes.sanitizeId(varDecl.get(JmmAttributes.VAR_DECL.NAME.getKey()))
+                + ollirTypes.toOllirType(AstUtils.getVarDeclTypeNode(varDecl))
+                + ";";
+    }
 
-        StringBuilder code = new StringBuilder();
+    private String visitParam(JmmNode param, Void unused) {
+        return ollirTypes.sanitizeId(param.get(JmmAttributes.PARAM.NAME.getKey()))
+                + ollirTypes.toOllirType(AstUtils.getParamTypeNode(param));
+    }
 
-        code.append(NL);
-        code.append(table.getClassName());
+    private String visitAssignStmt(JmmNode node, Void unused) {
+        var rhs = exprVisitor.visit(node.getChild(0));
 
-        code.append(L_BRACKET);
-        code.append(NL);
-        code.append(NL);
+        var varName = node.get(JmmAttributes.ASSIGN_STMT.VAR.getKey());
 
+        JmmType varType = types.getVariableType(node, varName);
 
-        code.append(buildConstructor());
-        code.append(NL);
-
-        for (var child : node.getChildren(METHOD_DECL)) {
-            var result = visit(child);
-            code.append(result);
+        if (varType == null) {
+            throw new RuntimeException("Could not get type for variable: " + varName);
         }
 
-        code.append(R_BRACKET);
-
-        return code.toString();
-    }
-
-    private String buildConstructor() {
-        return """
-                .construct %s().V {
-                    invokespecial(this, "<init>").V;
-                }
-                """.formatted(table.getClassName());
-    }
-
-    private String visitProgram(JmmNode node, Void unused) {
+        var varOllirType = ollirTypes.toOllirType(varType);
+        var safeVarName = ollirTypes.sanitizeId(varName);
 
         StringBuilder code = new StringBuilder();
 
-        node.getChildren().stream().map(this::visit).forEach(code::append);
+        code.append(rhs.getComputation());
+
+        if (types.isFieldAccess(node, varName)) {
+            code.append("putfield(this, ")
+                    .append(safeVarName)
+                    .append(varOllirType)
+                    .append(", ")
+                    .append(rhs.getCode())
+                    .append(").V")
+                    .append(END_STMT);
+
+            return code.toString();
+        }
+
+        code.append(safeVarName)
+                .append(varOllirType)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(varType))
+                .append(SPACE)
+                .append(rhs.getCode())
+                .append(END_STMT);
 
         return code.toString();
+    }
+
+    private String visitReturn(JmmNode node, Void unused) {
+        if (currentMethod == null) {
+            throw new RuntimeException("Return statement found outside method");
+        }
+
+        var retType = currentMethod.returnType();
+
+        if (types.isVoid(retType) || node.getNumChildren() == 0) {
+            return "ret.V;\n";
+        }
+
+        var expr = exprVisitor.visit(node.getChild(0));
+        var retOllirType = ollirTypes.toOllirType(retType);
+
+        StringBuilder code = new StringBuilder();
+
+        code.append(expr.getComputation());
+
+        code.append("ret")
+                .append(retOllirType)
+                .append(SPACE)
+                .append(expr.getCode())
+                .append(END_STMT);
+
+        return code.toString();
+    }
+
+    private String toOllirVisibility(VisibilityModifier visibility) {
+        return switch (visibility) {
+            case PUBLIC -> "public ";
+            case PRIVATE -> "private ";
+            case PROTECTED -> "protected ";
+            case DEFAULT -> "";
+        };
+    }
+
+    private String indent(String code, String prefix) {
+        if (code == null || code.isBlank()) {
+            return "";
+        }
+
+        return code.lines()
+                .map(line -> prefix + line)
+                .collect(Collectors.joining("\n", "", "\n"));
     }
 
     /**
-     * Default visitor. Visits every child node and return an empty string.
-     *
-     * @param node
-     * @param unused
-     * @return
+     * Default visitor. Visits every child node and returns an empty string.
      */
     private String defaultVisit(JmmNode node, Void unused) {
-
         for (var child : node.getChildren()) {
             visit(child);
         }

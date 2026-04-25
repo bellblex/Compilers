@@ -145,6 +145,46 @@ public class TypeUtils {
         return null;
     }
 
+    public AccessType getVariableAccessType(JmmNode contextNode, String varName) {
+        var method = getCurrentMethod(contextNode);
+
+        if (method.isPresent()) {
+            var m = method.get();
+
+            for (var local : m.localVariables()) {
+                if (local.name().equals(varName)) {
+                    return AccessType.LOCAL;
+                }
+            }
+
+            for (var param : m.parameters()) {
+                if (param.name().equals(varName)) {
+                    return AccessType.PARAM;
+                }
+            }
+        }
+
+        for (var field : table.getFields()) {
+            if (field.name().equals(varName)) {
+                return AccessType.FIELD;
+            }
+        }
+
+        if (varName.equals(getCurrentClassSimpleName())) {
+            return AccessType.IMPORT;
+        }
+
+        if (table.getImportNames().contains(varName) || table.isImplicitImport(varName)) {
+            return AccessType.IMPORT;
+        }
+
+        return null;
+    }
+
+    public boolean isFieldAccess(JmmNode contextNode, String varName) {
+        return getVariableAccessType(contextNode, varName) == AccessType.FIELD;
+    }
+
     public boolean isInt(JmmType type) {
         return type != null && type.equals(intType());
     }
@@ -155,6 +195,10 @@ public class TypeUtils {
 
     public boolean isArray(JmmType type) {
         return type instanceof JmmArrayType;
+    }
+
+    public boolean isVoid(JmmType type) {
+        return type != null && type.equals(voidType());
     }
 
     public int getArrayDimensions(JmmType type) {
