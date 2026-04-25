@@ -134,15 +134,12 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     private String buildConstructor(JmmNode classNode) {
         StringBuilder code = new StringBuilder();
 
-        code.append("   .construct ")
-                .append(ollirTypes.sanitizeId(table.getClassName()))
-                .append("().V {\n");
+        code.append("   .construct().V {\n");
 
-        code.append("      invokespecial(this, \"<init>\").V;\n");
+        code.append("      invokespecial(this")
+                .append(getSuperOllirType())
+                .append(", \"<init>\").V;\n");
 
-        /*
-         * Field initializers are emitted inside the constructor.
-         */
         for (var field : AstUtils.getClassFields(classNode)) {
             var initializer = AstUtils.getVarDeclInitializer(field);
 
@@ -168,6 +165,19 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         code.append("   }\n");
 
         return code.toString();
+    }
+
+    private String getSuperOllirType() {
+        var superName = table.getSuper();
+
+        if (superName == null || superName.isBlank()) {
+            superName = "java.lang.Object";
+        }
+
+        var lastDot = superName.lastIndexOf('.');
+        var simpleSuperName = lastDot >= 0 ? superName.substring(lastDot + 1) : superName;
+
+        return "." + ollirTypes.sanitizeId(simpleSuperName);
     }
 
     private String visitMethodDecl(JmmNode node, Void unused) {

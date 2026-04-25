@@ -21,6 +21,11 @@ public class AstUtils {
         return param.getObject(JmmAttributes.PARAM.TYPE_NODE, JmmNode.class);
     }
 
+    public static List<JmmNode> getNewObjectArgs(JmmNode newObjectExpr) {
+        JmmKind.checkOrThrow(newObjectExpr, NEW_OBJECT_EXPR);
+        return newObjectExpr.getChildren(EXPR);
+    }
+
     public static JmmNode getMethodReturnTypeNode(JmmNode methodDecl) {
         JmmKind.checkOrThrow(methodDecl, METHOD_DECL);
         return methodDecl.getObject(JmmAttributes.METHOD_DECL.RETURN_TYPE, JmmNode.class);

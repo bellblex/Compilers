@@ -4,6 +4,7 @@ import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
+import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.TypeUtils;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
@@ -34,6 +35,9 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         addVisit(INTEGER_LITERAL, this::visitInteger);
         addVisit(BOOLEAN_LITERAL, this::visitBoolean);
         addVisit(PAREN_EXPR, this::visitParen);
+        addVisit(NEW_OBJECT_EXPR, this::visitNewObject);
+        addVisit(THIS_EXPR, this::visitThis);
+        addVisit(METHOD_CALL_EXPR, this::visitMethodCall);
     }
 
     private OllirExprResult visitInteger(JmmNode node, Void unused) {
@@ -58,6 +62,114 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
 
     private OllirExprResult visitParen(JmmNode node, Void unused) {
         return visit(node.getChild(0));
+    }
+
+    private OllirExprResult visitThis(JmmNode node, Void unused) {
+        JmmType type = types.getExprType(node);
+        String ollirType = ollirTypes.toOllirType(type);
+
+        return new OllirExprResult("this" + ollirType);
+    }
+
+    private OllirExprResult visitMethodCall(JmmNode node, Void unused) {
+        var target = visit(AstUtils.getMethodCallTarget(node));
+
+        var methodName = ollirTypes.sanitizeId(AstUtils.getCallMethodName(node));
+
+        var args = AstUtils.getMethodCallArgs(node);
+
+        StringBuilder computation = new StringBuilder();
+
+        computation.append(target.getComputation());
+
+        StringBuilder argsCode = new StringBuilder();
+
+        for (var arg : args) {
+            var argResult = visit(arg);
+
+            computation.append(argResult.getComputation());
+
+            if (!argsCode.isEmpty()) {
+                argsCode.append(", ");
+            }
+
+            argsCode.append(argResult.getCode());
+        }
+
+        JmmType returnType = types.getExprType(node);
+        String returnOllirType = ollirTypes.toOllirType(returnType);
+
+        String temp = ollirTypes.nextTemp() + returnOllirType;
+
+        computation.append(temp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(returnType))
+                .append(SPACE)
+                .append("invokevirtual(")
+                .append(target.getCode())
+                .append(", \"")
+                .append(methodName)
+                .append("\"");
+
+        if (!argsCode.isEmpty()) {
+            computation.append(", ").append(argsCode);
+        }
+
+        computation.append(")")
+                .append(returnOllirType)
+                .append(END_STMT);
+
+        return new OllirExprResult(temp, computation.toString());
+    }
+
+    private OllirExprResult visitNewObject(JmmNode node, Void unused) {
+        var className = ollirTypes.sanitizeId(node.get("name"));
+
+        JmmType type = types.getExprType(node);
+        String ollirType = ollirTypes.toOllirType(type);
+
+        String temp = ollirTypes.nextTemp() + ollirType;
+
+        StringBuilder computation = new StringBuilder();
+
+        var args = AstUtils.getNewObjectArgs(node);
+
+        StringBuilder argsCode = new StringBuilder();
+
+        for (var arg : args) {
+            var argResult = visit(arg);
+
+            computation.append(argResult.getComputation());
+
+            if (!argsCode.isEmpty()) {
+                argsCode.append(", ");
+            }
+
+            argsCode.append(argResult.getCode());
+        }
+
+        computation.append(temp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(type))
+                .append(SPACE)
+                .append("new(")
+                .append(className)
+                .append(")")
+                .append(ollirType)
+                .append(END_STMT);
+
+        computation.append("invokespecial(")
+                .append(temp)
+                .append(", \"<init>\"");
+
+        if (!argsCode.isEmpty()) {
+            computation.append(", ").append(argsCode);
+        }
+
+        computation.append(").V")
+                .append(END_STMT);
+
+        return new OllirExprResult(temp, computation.toString());
     }
 
     private OllirExprResult visitBinExpr(JmmNode node, Void unused) {
