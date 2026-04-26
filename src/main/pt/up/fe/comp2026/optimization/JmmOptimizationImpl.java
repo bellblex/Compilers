@@ -26,17 +26,32 @@ public class JmmOptimizationImpl implements JmmOptimization {
     @Override
     public JmmSemanticsResult transformAst(JmmSemanticsResult semanticsResult) {
 
+        var root = semanticsResult.getRootNode();
+
+        /*
+         * Normalization should always run.
+         *
+         * These transformations are not optional optimizations. They simplify the AST
+         * for OLLIR generation and can prevent invalid OLLIR.
+         */
+        var normalizer = new AstNormalization(semanticsResult.getSymbolTable());
+        normalizer.normalize(root);
+
         var config = semanticsResult.config();
 
         var optimize = config.getOrDefault("optimize", "false").equals("true")
                 || config.getOrDefault("o", "false").equals("true");
 
-        if (!optimize) {
-            return semanticsResult;
-        }
+        if (optimize) {
+            var optimizer = new AstOptimizationFoldingPropagation(semanticsResult.getSymbolTable());
+            optimizer.optimize(root);
 
-        var optimizer = new AstOptimizationFoldingPropagation(semanticsResult.getSymbolTable());
-        optimizer.optimize(semanticsResult.getRootNode());
+            /*
+             * Run normalization again because optimizations such as branch elimination
+             * can change the final statement of a void method.
+             */
+            normalizer.normalize(root);
+        }
 
         return semanticsResult;
     }
