@@ -50,6 +50,10 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(PARAM, this::visitParam);
         addVisit(METHOD_DECL, this::visitMethodDecl);
 
+        addVisit(COMPOUND_STMT, this::visitCompoundStmt);
+        addVisit(IF_STMT, this::visitIfStmt);
+        addVisit(WHILE_STMT, this::visitWhileStmt);
+        addVisit(EXPR_STMT, this::visitExprStmt);
         addVisit(RETURN_STMT, this::visitReturn);
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
 
@@ -273,6 +277,25 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(SPACE)
                 .append(rhs.getCode())
                 .append(END_STMT);
+
+        return code.toString();
+    }
+
+    private String visitCompoundStmt(JmmNode node, Void unused) {
+        StringBuilder code = new StringBuilder();
+
+        for (var stmt : node.getChildren()) {
+            code.append(visit(stmt));
+        }
+
+        return code.toString();
+    }
+
+    private String visitExprStmt(JmmNode node, Void unused) {
+        var expr = exprVisitor.visit(node.getChild(0));
+
+        StringBuilder code = new StringBuilder();
+        code.append(expr.getComputation());
 
         return code.toString();
     }
