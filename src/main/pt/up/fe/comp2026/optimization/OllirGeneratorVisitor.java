@@ -291,6 +291,75 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         return code.toString();
     }
 
+    private String visitIfStmt(JmmNode node, Void unused) {
+        var condition = exprVisitor.visit(node.getChild(0));
+        var thenStmt = node.getChild(1);
+        var elseStmt = node.getChild(2);
+
+        var thenLabel = ollirTypes.nextTemp("if_then");
+        var endLabel = ollirTypes.nextTemp("if_end");
+
+        StringBuilder code = new StringBuilder();
+
+        code.append(condition.getComputation());
+
+        code.append("if (")
+                .append(condition.getCode())
+                .append(") goto ")
+                .append(thenLabel)
+                .append(END_STMT);
+
+        code.append(visit(elseStmt));
+
+        code.append("goto ")
+                .append(endLabel)
+                .append(END_STMT);
+
+        code.append(thenLabel)
+                .append(":\n");
+
+        code.append(visit(thenStmt));
+
+        code.append(endLabel)
+                .append(":\n");
+
+        return code.toString();
+    }
+
+    private String visitWhileStmt(JmmNode node, Void unused) {
+        var condition = exprVisitor.visit(node.getChild(0));
+        var body = visit(node.getChild(1));
+
+        String whileCondLabel = ollirTypes.nextTemp("while_cond");
+        String whileBodyLabel = ollirTypes.nextTemp("while_body");
+        String whileEndLabel = ollirTypes.nextTemp("while_end");
+
+        StringBuilder code = new StringBuilder();
+
+        code.append(whileCondLabel).append(":").append(NL);
+        code.append(condition.getComputation());
+
+        code.append("if (")
+                .append(condition.getCode())
+                .append(") goto ")
+                .append(whileBodyLabel)
+                .append(END_STMT);
+
+        code.append("goto ")
+                .append(whileEndLabel)
+                .append(END_STMT);
+
+        code.append(whileBodyLabel).append(":").append(NL);
+        code.append(body);
+        code.append("goto ")
+                .append(whileCondLabel)
+                .append(END_STMT);
+
+        code.append(whileEndLabel).append(":").append(NL);
+
+        return code.toString();
+    }
+
     private String visitExprStmt(JmmNode node, Void unused) {
         var expr = exprVisitor.visit(node.getChild(0));
 
