@@ -52,6 +52,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         addVisit(RETURN_STMT, this::visitReturn);
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
+        addVisit(ARRAY_ASSIGN_STMT, this::visitArrayAssignStmt);
 
         setDefaultVisit(this::defaultVisit);
     }
@@ -272,6 +273,74 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(ollirTypes.assignOp(varType))
                 .append(SPACE)
                 .append(rhs.getCode())
+                .append(END_STMT);
+
+        return code.toString();
+    }
+
+    private String visitArrayAssignStmt(JmmNode node, Void unused) {
+        var varName = node.get(JmmAttributes.ARRAY_ASSIGN_STMT.VAR.getKey());
+
+        var indexExprs = AstUtils.getArrayAssignIndexes(node);
+        var valueNode = AstUtils.getArrayAssignValue(node);
+
+        StringBuilder code = new StringBuilder();
+
+        StringBuilder indicesCode = new StringBuilder();
+        for (var idx : indexExprs) {
+            var r = exprVisitor.visit(idx);
+            code.append(r.getComputation());
+            if (!indicesCode.isEmpty()) indicesCode.append(", ");
+            indicesCode.append(r.getCode());
+        }
+
+        var valueResult = exprVisitor.visit(valueNode);
+        code.append(valueResult.getComputation());
+
+        JmmType varType = types.getVariableType(node, varName);
+        if (varType == null) {
+            throw new RuntimeException("Could not get type for variable: " + varName);
+        }
+
+        JmmType elementType = types.getArrayElementType(varType);
+        if (elementType == null) {
+            throw new RuntimeException("Variable " + varName + " is not an array");
+        }
+
+        String safeVarName = ollirTypes.sanitizeId(varName);
+        String varOllirType = ollirTypes.toOllirType(varType);
+
+        if (types.isFieldAccess(node, varName)) {
+            String tempArr = ollirTypes.nextTemp() + varOllirType;
+            // getfield into tempArr
+            code.append(tempArr)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(varType))
+                    .append(SPACE)
+                    .append("getfield(this, ")
+                    .append(safeVarName)
+                    .append(varOllirType)
+                    .append(")")
+                    .append(varOllirType)
+                    .append(END_STMT);
+
+            String dest = tempArr + "[" + indicesCode.toString() + "]";
+            code.append(dest)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(elementType))
+                    .append(SPACE)
+                    .append(valueResult.getCode())
+                    .append(END_STMT);
+
+            return code.toString();
+        }
+
+        String dest = safeVarName + varOllirType + "[" + indicesCode.toString() + "]";
+        code.append(dest)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(elementType))
+                .append(SPACE)
+                .append(valueResult.getCode())
                 .append(END_STMT);
 
         return code.toString();
