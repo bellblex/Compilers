@@ -38,6 +38,7 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         addVisit(NEW_OBJECT_EXPR, this::visitNewObject);
         addVisit(THIS_EXPR, this::visitThis);
         addVisit(METHOD_CALL_EXPR, this::visitMethodCall);
+        addVisit(UNARY_EXPR, this::visitUnaryExpr);
     }
 
     private OllirExprResult visitInteger(JmmNode node, Void unused) {
@@ -172,8 +173,41 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return new OllirExprResult(temp, computation.toString());
     }
 
+    private OllirExprResult visitUnaryExpr(JmmNode node, Void unused) {
+        var op = node.get("op");
+        var operand = visit(node.getChild(0));
+
+        StringBuilder computation = new StringBuilder();
+        computation.append(operand.getComputation());
+
+        JmmType resultType = types.getExprType(node);
+        String resultOllirType = ollirTypes.toOllirType(resultType);
+
+        String temp = ollirTypes.nextTemp() + resultOllirType;
+
+        if (op.equals("!")) {
+            computation.append(temp)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(resultType))
+                    .append(SPACE)
+                    .append("!")
+                    .append(resultOllirType)
+                    .append(SPACE)
+                    .append(operand.getCode())
+                    .append(END_STMT);
+
+            return new OllirExprResult(temp, computation.toString());
+        }
+
+        throw new RuntimeException("Unsupported unary operator in OLLIR generation: " + op);
+    }
+
     private OllirExprResult visitBinExpr(JmmNode node, Void unused) {
         var op = node.get("op");
+
+        if (op.equals("&&")) {
+            return visitShortCircuitAnd(node);
+        }
 
         var lhs = visit(node.getChild(0));
         var rhs = visit(node.getChild(1));
@@ -201,6 +235,80 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
                 .append(END_STMT);
 
         return new OllirExprResult(code, computation.toString());
+    }
+
+    private OllirExprResult visitShortCircuitAnd(JmmNode node) {
+        var lhs = visit(node.getChild(0));
+        var rhs = visit(node.getChild(1));
+
+        JmmType resultType = types.getExprType(node);
+        String resultOllirType = ollirTypes.toOllirType(resultType);
+
+        String resultTemp = ollirTypes.nextTemp() + resultOllirType;
+        String trueLabel = ollirTypes.nextTemp("and_true");
+        String falseLabel = ollirTypes.nextTemp("and_false");
+        String endLabel = ollirTypes.nextTemp("and_end");
+
+        StringBuilder computation = new StringBuilder();
+
+        computation.append(lhs.getComputation());
+
+        computation.append("if (")
+                .append(lhs.getCode())
+                .append(") goto ")
+                .append(trueLabel)
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(falseLabel)
+                .append(END_STMT);
+
+        computation.append(trueLabel)
+                .append(":\n");
+
+        computation.append(rhs.getComputation());
+
+        computation.append("if (")
+                .append(rhs.getCode())
+                .append(") goto ")
+                .append(trueLabel)
+                .append("_rhs")
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(falseLabel)
+                .append(END_STMT);
+
+        computation.append(trueLabel)
+                .append("_rhs:\n");
+
+        computation.append(resultTemp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(resultType))
+                .append(SPACE)
+                .append("1")
+                .append(resultOllirType)
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(endLabel)
+                .append(END_STMT);
+
+        computation.append(falseLabel)
+                .append(":\n");
+
+        computation.append(resultTemp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(resultType))
+                .append(SPACE)
+                .append("0")
+                .append(resultOllirType)
+                .append(END_STMT);
+
+        computation.append(endLabel)
+                .append(":\n");
+
+        return new OllirExprResult(resultTemp, computation.toString());
     }
 
     private String getBinaryOperatorType(JmmNode node) {
