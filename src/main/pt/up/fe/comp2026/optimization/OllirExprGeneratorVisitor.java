@@ -17,13 +17,9 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
     private static final String SPACE = " ";
     private static final String END_STMT = ";\n";
 
-    private final SymbolTable table;
-
     private final TypeUtils types;
     private final OptUtils ollirTypes;
-
     public OllirExprGeneratorVisitor(SymbolTable table, OptUtils ollirTypes) {
-        this.table = table;
         this.types = new TypeUtils(table);
         this.ollirTypes = ollirTypes;
     }
@@ -230,9 +226,7 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
          * OLLIR array access syntax: arrayExpr[indexExpr].elemType
          * e.g.  arr.array.i32[i.i32].i32
          */
-        String accessCode = arrayResult.getCode()
-                + "[" + indexResult.getCode() + "]"
-                + elemOllirType;
+        String accessCode = arrayResult.getCode() + "[" + indexResult.getCode() + "]" + elemOllirType;
 
         computation.append(temp)
                 .append(SPACE)

@@ -324,7 +324,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                     .append(varOllirType)
                     .append(END_STMT);
 
-            String dest = tempArr + "[" + indicesCode.toString() + "]";
+            String dest = tempArr + "[" + indicesCode.toString() + "]" + ollirTypes.toOllirType(elementType);
             code.append(dest)
                     .append(SPACE)
                     .append(ollirTypes.assignOp(elementType))
@@ -335,7 +335,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             return code.toString();
         }
 
-        String dest = safeVarName + varOllirType + "[" + indicesCode.toString() + "]";
+        String dest = safeVarName + varOllirType + "[" + indicesCode.toString() + "]" + ollirTypes.toOllirType(elementType);
         code.append(dest)
                 .append(SPACE)
                 .append(ollirTypes.assignOp(elementType))
