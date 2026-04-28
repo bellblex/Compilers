@@ -1,6 +1,9 @@
 package pt.up.fe.comp2026.optimization;
 
 import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
+package pt.up.fe.comp2026.optimization;
+
+import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
@@ -90,18 +93,16 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         code.append(ollirTypes.sanitizeId(table.getClassName()));
 
         var superName = table.getSuper();
-        if (superName != null && !superName.isBlank()) {
+        if (superName == null || superName.isBlank()) {
+            superName = null;
+        }
+
+        if (superName != null) {
             code.append(" extends ").append(ollirTypes.sanitizeId(superName));
         }
 
         code.append(" {\n\n");
 
-        /*
-         * Fields must be emitted at the beginning of the class.
-         *
-         * This handles the arbitrary-position requirement because the source grammar allows:
-         * (varDecl | methodDecl)*
-         */
         for (var field : AstUtils.getClassFields(node)) {
             code.append("   ").append(buildFieldDecl(field));
         }
@@ -126,13 +127,6 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         var fieldName = ollirTypes.sanitizeId(varDecl.get(JmmAttributes.VAR_DECL.NAME.getKey()));
         var fieldType = ollirTypes.toOllirType(AstUtils.getVarDeclTypeNode(varDecl));
 
-        /*
-         * Your grammar does not support field visibility:
-         *
-         * varDecl : typeNode=type name=ID ('=' expr)? ';'
-         *
-         * So do not emit public/private/protected for fields.
-         */
         return ".field " + fieldName + fieldType + END_STMT;
     }
 
@@ -148,9 +142,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         for (var field : AstUtils.getClassFields(classNode)) {
             var initializer = AstUtils.getVarDeclInitializer(field);
 
-            if (initializer.isEmpty()) {
-                continue;
-            }
+            if (initializer.isEmpty()) continue;
 
             var expr = exprVisitor.visit(initializer.get());
 
@@ -194,16 +186,12 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         code.append(toOllirVisibility(AstUtils.getMethodVisibility(node)));
 
-        if (AstUtils.isStaticMethod(node)) {
-            code.append("static ");
-        }
+        if (AstUtils.isStaticMethod(node)) code.append("static ");
 
         var methodName = ollirTypes.sanitizeId(node.get(JmmAttributes.METHOD_DECL.NAME.getKey()));
         code.append(methodName);
 
-        var paramsCode = node.getChildren(PARAM).stream()
-                .map(this::visit)
-                .collect(Collectors.joining(", "));
+        var paramsCode = node.getChildren(PARAM).stream().map(this::visit).collect(Collectors.joining(", "));
 
         code.append("(").append(paramsCode).append(")");
 
@@ -218,8 +206,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             code.append(indent(visit(stmt), "      "));
         }
 
-        if (types.isVoid(currentMethod.returnType())
-                && stmts.stream().noneMatch(RETURN_STMT::check)) {
+        if (types.isVoid(currentMethod.returnType()) && stmts.stream().noneMatch(RETURN_STMT::check)) {
             code.append("      ret.V;\n");
         }
 
@@ -248,9 +235,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         JmmType varType = types.getVariableType(node, varName);
 
-        if (varType == null) {
-            throw new RuntimeException("Could not get type for variable: " + varName);
-        }
+        if (varType == null) throw new RuntimeException("Could not get type for variable: " + varName);
 
         var varOllirType = ollirTypes.toOllirType(varType);
         var safeVarName = ollirTypes.sanitizeId(varName);
@@ -302,21 +287,16 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         code.append(valueResult.getComputation());
 
         JmmType varType = types.getVariableType(node, varName);
-        if (varType == null) {
-            throw new RuntimeException("Could not get type for variable: " + varName);
-        }
+        if (varType == null) throw new RuntimeException("Could not get type for variable: " + varName);
 
         JmmType elementType = types.getArrayElementType(varType);
-        if (elementType == null) {
-            throw new RuntimeException("Variable " + varName + " is not an array");
-        }
+        if (elementType == null) throw new RuntimeException("Variable " + varName + " is not an array");
 
         String safeVarName = ollirTypes.sanitizeId(varName);
         String varOllirType = ollirTypes.toOllirType(varType);
 
         if (types.isFieldAccess(node, varName)) {
             String tempArr = ollirTypes.nextTemp() + varOllirType;
-            // getfield into tempArr
             code.append(tempArr)
                     .append(SPACE)
                     .append(ollirTypes.assignOp(varType))
@@ -348,6 +328,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(END_STMT);
 
         return code.toString();
+    }
 
     private String visitCompoundStmt(JmmNode node, Void unused) {
         StringBuilder code = new StringBuilder();
@@ -434,14 +415,11 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         StringBuilder code = new StringBuilder();
         code.append(expr.getComputation());
 
->>>>>>> origin/main
         return code.toString();
     }
 
     private String visitReturn(JmmNode node, Void unused) {
-        if (currentMethod == null) {
-            throw new RuntimeException("Return statement found outside method");
-        }
+        if (currentMethod == null) throw new RuntimeException("Return statement found outside method");
 
         var retType = currentMethod.returnType();
 
@@ -475,9 +453,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
     }
 
     private String indent(String code, String prefix) {
-        if (code == null || code.isBlank()) {
-            return "";
-        }
+        if (code == null || code.isBlank()) return "";
 
         return code.lines()
                 .map(line -> prefix + line)
