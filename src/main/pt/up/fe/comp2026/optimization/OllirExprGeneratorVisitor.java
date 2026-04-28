@@ -34,9 +34,11 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         addVisit(NEW_OBJECT_EXPR, this::visitNewObject);
         addVisit(THIS_EXPR, this::visitThis);
         addVisit(METHOD_CALL_EXPR, this::visitMethodCall);
+        // include both array operations and unary expressions
         addVisit(NEW_ARRAY_EXPR, this::visitNewArray);
         addVisit(ARRAY_ACCESS_EXPR, this::visitArrayAccess);
         addVisit(LENGTH_EXPR, this::visitArrayLength);
+        addVisit(UNARY_EXPR, this::visitUnaryExpr);
     }
 
     private OllirExprResult visitInteger(JmmNode node, Void unused) {
@@ -161,6 +163,7 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return new OllirExprResult(temp, computation.toString());
     }
 
+<<<<<<< HEAD
     /**
      * Array instantiation: new int[size]
      *
@@ -267,10 +270,43 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
                 .append(END_STMT);
 
         return new OllirExprResult(temp, computation.toString());
+=======
+    private OllirExprResult visitUnaryExpr(JmmNode node, Void unused) {
+        var op = node.get("op");
+        var operand = visit(node.getChild(0));
+
+        StringBuilder computation = new StringBuilder();
+        computation.append(operand.getComputation());
+
+        JmmType resultType = types.getExprType(node);
+        String resultOllirType = ollirTypes.toOllirType(resultType);
+
+        String temp = ollirTypes.nextTemp() + resultOllirType;
+
+        if (op.equals("!")) {
+            computation.append(temp)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(resultType))
+                    .append(SPACE)
+                    .append("!")
+                    .append(resultOllirType)
+                    .append(SPACE)
+                    .append(operand.getCode())
+                    .append(END_STMT);
+
+            return new OllirExprResult(temp, computation.toString());
+        }
+
+        throw new RuntimeException("Unsupported unary operator in OLLIR generation: " + op);
+>>>>>>> origin/main
     }
 
     private OllirExprResult visitBinExpr(JmmNode node, Void unused) {
         var op = node.get("op");
+
+        if (op.equals("&&")) {
+            return visitShortCircuitAnd(node);
+        }
 
         var lhs = visit(node.getChild(0));
         var rhs = visit(node.getChild(1));
@@ -300,6 +336,80 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return new OllirExprResult(code, computation.toString());
     }
 
+    private OllirExprResult visitShortCircuitAnd(JmmNode node) {
+        var lhs = visit(node.getChild(0));
+        var rhs = visit(node.getChild(1));
+
+        JmmType resultType = types.getExprType(node);
+        String resultOllirType = ollirTypes.toOllirType(resultType);
+
+        String resultTemp = ollirTypes.nextTemp() + resultOllirType;
+        String trueLabel = ollirTypes.nextTemp("and_true");
+        String falseLabel = ollirTypes.nextTemp("and_false");
+        String endLabel = ollirTypes.nextTemp("and_end");
+
+        StringBuilder computation = new StringBuilder();
+
+        computation.append(lhs.getComputation());
+
+        computation.append("if (")
+                .append(lhs.getCode())
+                .append(") goto ")
+                .append(trueLabel)
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(falseLabel)
+                .append(END_STMT);
+
+        computation.append(trueLabel)
+                .append(":\n");
+
+        computation.append(rhs.getComputation());
+
+        computation.append("if (")
+                .append(rhs.getCode())
+                .append(") goto ")
+                .append(trueLabel)
+                .append("_rhs")
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(falseLabel)
+                .append(END_STMT);
+
+        computation.append(trueLabel)
+                .append("_rhs:\n");
+
+        computation.append(resultTemp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(resultType))
+                .append(SPACE)
+                .append("1")
+                .append(resultOllirType)
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(endLabel)
+                .append(END_STMT);
+
+        computation.append(falseLabel)
+                .append(":\n");
+
+        computation.append(resultTemp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(resultType))
+                .append(SPACE)
+                .append("0")
+                .append(resultOllirType)
+                .append(END_STMT);
+
+        computation.append(endLabel)
+                .append(":\n");
+
+        return new OllirExprResult(resultTemp, computation.toString());
+    }
+
     private String getBinaryOperatorType(JmmNode node) {
         var op = node.get("op");
 
@@ -315,49 +425,113 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
          *   a.bool &&.bool b.bool
          */
         if (op.equals("&&") || op.equals("||")) {
-            return ollirTypes.toOllirType(TypeUtils.booleanType());
-        }
+                return new OllirExprResult(temp, computation.toString());
+            }
 
-        var lhsType = types.getExprType(node.getChild(0));
-        return ollirTypes.toOllirType(lhsType);
-    }
+            /**
+             * Array instantiation: new int[size]
+             *
+             * OLLIR output:
+             *   tmp.array.i32 :=.array.i32 new(array, size.i32).array.i32;
+             */
+            private OllirExprResult visitNewArray(JmmNode node, Void unused) {
+                var dimExprs = AstUtils.getNewArrayDimensionExprs(node);
 
-    private OllirExprResult visitVarRef(JmmNode node, Void unused) {
-        var rawName = node.get("name");
-        var safeName = ollirTypes.sanitizeId(rawName);
+                StringBuilder computation = new StringBuilder();
+                StringBuilder argsCode = new StringBuilder();
 
-        JmmType type = types.getExprType(node);
-        String ollirType = ollirTypes.toOllirType(type);
+                for (var expr : dimExprs) {
+                    var r = visit(expr);
+                    computation.append(r.getComputation());
+                    if (!argsCode.isEmpty()) argsCode.append(", ");
+                    argsCode.append(r.getCode());
+                }
 
-        String code = safeName + ollirType;
+                JmmType type = types.getExprType(node);
+                String arrayOllirType = ollirTypes.toOllirType(type);
 
-        /*
-         * Local variables and params can be used directly:
-         *
-         *   x.i32
-         *
-         * Fields need getfield:
-         *
-         *   tmp0.i32 :=.i32 getfield(this, x.i32).i32;
-         */
-        if (types.isFieldAccess(node, rawName)) {
-            String temp = ollirTypes.nextTemp() + ollirType;
+                String temp = ollirTypes.nextTemp() + arrayOllirType;
 
-            StringBuilder computation = new StringBuilder();
+                computation.append(temp)
+                        .append(SPACE)
+                        .append(ollirTypes.assignOp(type))
+                        .append(SPACE)
+                        .append("new(array");
 
-            computation.append(temp)
-                    .append(SPACE)
-                    .append(ollirTypes.assignOp(type))
-                    .append(SPACE)
-                    .append("getfield(this, ")
-                    .append(code)
-                    .append(")")
-                    .append(ollirType)
-                    .append(END_STMT);
+                if (!argsCode.isEmpty()) {
+                    computation.append(", ").append(argsCode);
+                }
 
-            return new OllirExprResult(temp, computation.toString());
-        }
+                computation.append(")")
+                        .append(arrayOllirType)
+                        .append(END_STMT);
 
-        return new OllirExprResult(code);
-    }
-}
+                return new OllirExprResult(temp, computation.toString());
+            }
+
+            /**
+             * Array element read: arr[idx]
+             *
+             * OLLIR output:
+             *   tmp.i32 :=.i32 arr.array.i32[idx.i32].i32;
+             */
+            private OllirExprResult visitArrayAccess(JmmNode node, Void unused) {
+                // child(0) = array expression, child(1) = index expression
+                var arrayResult = visit(node.getChild(0));
+                var indexResult = visit(node.getChild(1));
+
+                JmmType elemType = types.getExprType(node);
+                String elemOllirType = ollirTypes.toOllirType(elemType);
+
+                String temp = ollirTypes.nextTemp() + elemOllirType;
+
+                StringBuilder computation = new StringBuilder();
+                computation.append(arrayResult.getComputation());
+                computation.append(indexResult.getComputation());
+
+                /*
+                 * OLLIR array access syntax: arrayExpr[indexExpr].elemType
+                 * e.g.  arr.array.i32[i.i32].i32
+                 */
+                String accessCode = arrayResult.getCode() + "[" + indexResult.getCode() + "]" + elemOllirType;
+
+                computation.append(temp)
+                        .append(SPACE)
+                        .append(ollirTypes.assignOp(elemType))
+                        .append(SPACE)
+                        .append(accessCode)
+                        .append(END_STMT);
+
+                return new OllirExprResult(temp, computation.toString());
+            }
+
+            /**
+             * Array length: arr.length
+             *
+             * OLLIR output:
+             *   tmp.i32 :=.i32 arraylength(arr.array.i32).i32;
+             */
+            private OllirExprResult visitArrayLength(JmmNode node, Void unused) {
+                // The single child is the array expression
+                var arrayResult = visit(node.getChild(0));
+
+                JmmType intType = TypeUtils.intType();
+                String intOllirType = ollirTypes.toOllirType(intType);
+
+                String temp = ollirTypes.nextTemp() + intOllirType;
+
+                StringBuilder computation = new StringBuilder();
+                computation.append(arrayResult.getComputation());
+
+                computation.append(temp)
+                        .append(SPACE)
+                        .append(ollirTypes.assignOp(intType))
+                        .append(SPACE)
+                        .append("arraylength(")
+                        .append(arrayResult.getCode())
+                        .append(")")
+                        .append(intOllirType)
+                        .append(END_STMT);
+
+                return new OllirExprResult(temp, computation.toString());
+            }
