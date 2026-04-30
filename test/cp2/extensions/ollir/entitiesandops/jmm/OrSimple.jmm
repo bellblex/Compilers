@@ -1,0 +1,8 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class OrSimple {
+
+    public boolean method(boolean a, boolean b) {
+        return a || b;
+    }
+}

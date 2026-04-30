@@ -306,6 +306,10 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
             return visitShortCircuitAnd(node);
         }
 
+        if (op.equals("||")) {
+            return visitShortCircuitOr(node);
+        }
+
         var lhs = visit(node.getChild(0));
         var rhs = visit(node.getChild(1));
 
@@ -408,27 +412,78 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return new OllirExprResult(resultTemp, computation.toString());
     }
 
-    private String getBinaryOperatorType(JmmNode node) {
-        var op = node.get("op");
+    private OllirExprResult visitShortCircuitOr(JmmNode node) {
+        var lhs = visit(node.getChild(0));
+        var rhs = visit(node.getChild(1));
 
+        JmmType resultType = types.getExprType(node);
+        String resultOllirType = ollirTypes.toOllirType(resultType);
+
+        String resultTemp = ollirTypes.nextTemp() + resultOllirType;
+        String trueLabel = ollirTypes.nextTemp("or_true");
+        String falseLabel = ollirTypes.nextTemp("or_false");
+        String endLabel = ollirTypes.nextTemp("or_end");
+
+        StringBuilder computation = new StringBuilder();
+
+        computation.append(lhs.getComputation());
+
+        computation.append("if (")
+                .append(lhs.getCode())
+                .append(") goto ")
+                .append(trueLabel)
+                .append(END_STMT);
+
+        computation.append(rhs.getComputation());
+
+        computation.append("if (")
+                .append(rhs.getCode())
+                .append(") goto ")
+                .append(trueLabel)
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(falseLabel)
+                .append(END_STMT);
+
+        computation.append(trueLabel)
+                .append(":\n");
+
+        computation.append(resultTemp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(resultType))
+                .append(SPACE)
+                .append("1")
+                .append(resultOllirType)
+                .append(END_STMT);
+
+        computation.append("goto ")
+                .append(endLabel)
+                .append(END_STMT);
+
+        computation.append(falseLabel)
+                .append(":\n");
+
+        computation.append(resultTemp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(resultType))
+                .append(SPACE)
+                .append("0")
+                .append(resultOllirType)
+                .append(END_STMT);
+
+        computation.append(endLabel)
+                .append(":\n");
+
+        return new OllirExprResult(resultTemp, computation.toString());
+    }
+
+    private String getBinaryOperatorType(JmmNode node) {
         /*
-         * For arithmetic and comparison operators, OLLIR operator type usually follows
-         * the operand type.
-         *
-         * Examples:
-         *   1.i32 +.i32 2.i32
-         *   a.i32 <.i32 b.i32
-         *
-         * For boolean operators:
-         *   a.bool &&.bool b.bool
+         * Short-circuit operators are handled separately in visitBinExpr().
+         * Do not add && or || here!! otherwise they may be emitted as regular
+         * binary operations instead of generating the required conditional branches.
          */
-        if (op.equals("||")) {/* removed &&
-         * '&&' is handled separately in visitBinExpr() to preserve short-circuit semantics.
-         * Do not add it here!! otherwise it may be emitted as a regular binary operation
-         * instead of generating the required conditional branches.
-         */
-            return ollirTypes.toOllirType(TypeUtils.booleanType());
-        }
 
         var lhsType = types.getExprType(node.getChild(0));
         return ollirTypes.toOllirType(lhsType);
