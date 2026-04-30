@@ -1,0 +1,11 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class PrefixDecrementFieldStatement {
+    int a;
+
+    public int method() {
+        a = 1;
+        --a;
+        return a;
+    }
+}

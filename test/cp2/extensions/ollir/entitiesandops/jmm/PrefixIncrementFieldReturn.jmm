@@ -1,0 +1,10 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class PrefixIncrementFieldReturn {
+    int a;
+
+    public int method() {
+        a = 1;
+        return ++a;
+    }
+}
