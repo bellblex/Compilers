@@ -1,0 +1,8 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class AndBeforeOr {
+
+    public boolean method(boolean a, boolean b, boolean c) {
+        return a || b && c;
+    }
+}
