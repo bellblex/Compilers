@@ -272,6 +272,11 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
 
     private OllirExprResult visitUnaryExpr(JmmNode node, Void unused) {
         var op = node.get("op");
+
+        if (op.equals("++") || op.equals("--")) {
+            return visitPrefixUpdate(node, op);
+        }
+
         var operand = visit(node.getChild(0));
 
         JmmType resultType = types.getExprType(node);
@@ -318,6 +323,72 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         }
 
         throw new RuntimeException("Unsupported unary operator in OLLIR generation: " + op);
+    }
+
+    private OllirExprResult visitPrefixUpdate(JmmNode node, String op) {
+        var child = node.getChild(0);
+
+        if (!VAR_REF_EXPR.check(child)) {
+            throw new RuntimeException("Prefix " + op + " currently only supports variable references");
+        }
+
+        var varName = child.get("name");
+        var varType = types.getVariableType(node, varName);
+
+        if (varType == null) {
+            throw new RuntimeException("Could not get type for variable: " + varName);
+        }
+
+        var varOllirType = ollirTypes.toOllirType(varType);
+        var safeVarName = ollirTypes.sanitizeId(varName);
+        var typedVar = safeVarName + varOllirType;
+        var ollirOp = op.equals("++") ? "+" : "-";
+
+        StringBuilder computation = new StringBuilder();
+
+        if (types.isFieldAccess(node, varName)) {
+            var fieldValue = visit(child);
+            computation.append(fieldValue.getComputation());
+
+            var updatedTemp = ollirTypes.nextTemp() + varOllirType;
+
+            computation.append(updatedTemp)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(varType))
+                    .append(SPACE)
+                    .append(fieldValue.getCode())
+                    .append(SPACE)
+                    .append(ollirOp)
+                    .append(varOllirType)
+                    .append(SPACE)
+                    .append("1")
+                    .append(varOllirType)
+                    .append(END_STMT);
+
+            computation.append("putfield(this, ")
+                    .append(typedVar)
+                    .append(", ")
+                    .append(updatedTemp)
+                    .append(").V")
+                    .append(END_STMT);
+
+            return new OllirExprResult(updatedTemp, computation.toString());
+        }
+
+        computation.append(typedVar)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(varType))
+                .append(SPACE)
+                .append(typedVar)
+                .append(SPACE)
+                .append(ollirOp)
+                .append(varOllirType)
+                .append(SPACE)
+                .append("1")
+                .append(varOllirType)
+                .append(END_STMT);
+
+        return new OllirExprResult(typedVar, computation.toString());
     }
 
     private OllirExprResult visitBinExpr(JmmNode node, Void unused) {

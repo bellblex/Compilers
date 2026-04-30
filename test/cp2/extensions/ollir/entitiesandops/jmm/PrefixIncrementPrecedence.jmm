@@ -1,0 +1,10 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class PrefixIncrementPrecedence {
+
+    public int method(int b) {
+        int a;
+        a = 1;
+        return ++a * b;
+    }
+}

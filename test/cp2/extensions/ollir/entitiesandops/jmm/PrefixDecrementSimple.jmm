@@ -1,0 +1,10 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class PrefixDecrementSimple {
+
+    public int method() {
+        int a;
+        a = 1;
+        return --a;
+    }
+}
