@@ -52,7 +52,9 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         addVisit(COMPOUND_STMT, this::visitCompoundStmt);
         addVisit(IF_STMT, this::visitIfStmt);
+        addVisit(DO_WHILE_STMT, this::visitDoWhileStmt);
         addVisit(WHILE_STMT, this::visitWhileStmt);
+        addVisit(FOR_STMT, this::visitForStmt);
         addVisit(EXPR_STMT, this::visitExprStmt);
         addVisit(RETURN_STMT, this::visitReturn);
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
@@ -360,6 +362,34 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         return code.toString();
     }
 
+    private String buildForAssignment(JmmNode node) {
+        var varName = node.get("var");
+        var rhs = exprVisitor.visit(node.getChild(0));
+
+        JmmType varType = types.getVariableType(node, varName);
+
+        if (varType == null) {
+            throw new RuntimeException("Could not get type for variable: " + varName);
+        }
+
+        var varOllirType = ollirTypes.toOllirType(varType);
+        var safeVarName = ollirTypes.sanitizeId(varName);
+
+        StringBuilder code = new StringBuilder();
+
+        code.append(rhs.getComputation());
+
+        code.append(safeVarName)
+                .append(varOllirType)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(varType))
+                .append(SPACE)
+                .append(rhs.getCode())
+                .append(END_STMT);
+
+        return code.toString();
+    }
+
     private String visitIfStmt(JmmNode node, Void unused) {
         var condition = exprVisitor.visit(node.getChild(0));
         var thenStmt = node.getChild(1);
@@ -424,6 +454,112 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         code.append(bodyLabel).append(":\n");
 
         code.append(visit(bodyStmt));
+
+        code.append("goto ")
+                .append(condLabel)
+                .append(END_STMT);
+
+        code.append(endLabel).append(":\n");
+
+        return code.toString();
+    }
+
+    private String visitDoWhileStmt(JmmNode node, Void unused) {
+        var bodyStmt = node.getChild(0);
+        var condition = exprVisitor.visit(node.getChild(1));
+
+        var bodyLabel = ollirTypes.nextTemp("do_while_body");
+        var endLabel = ollirTypes.nextTemp("do_while_end");
+
+        StringBuilder code = new StringBuilder();
+
+        code.append(bodyLabel).append(":\n");
+
+        code.append(visit(bodyStmt));
+
+        code.append(condition.getComputation());
+
+        code.append("if (")
+                .append(condition.getCode())
+                .append(") goto ")
+                .append(bodyLabel)
+                .append(END_STMT);
+
+        code.append(endLabel).append(":\n");
+
+        return code.toString();
+    }
+
+    private String visitForStmt(JmmNode node, Void unused) {
+        var condLabel = ollirTypes.nextTemp("for_cond");
+        var bodyLabel = ollirTypes.nextTemp("for_body");
+        var endLabel = ollirTypes.nextTemp("for_end");
+
+        StringBuilder code = new StringBuilder();
+
+        var children = node.getChildren();
+
+        /*
+         * Grammar:
+         * FOR '(' forAssignment? ';' expr? ';' forAssignment? ')' stmt
+         *
+         * The body statement is always the last child.
+         * The optional init/condition/update appear before it.
+         */
+        var body = children.get(children.size() - 1);
+
+        JmmNode init = null;
+        JmmNode condition = null;
+        JmmNode update = null;
+
+        int childIndex = 0;
+        int lastHeaderChild = children.size() - 1;
+
+        if (childIndex < lastHeaderChild && FOR_ASSIGNMENT.check(children.get(childIndex))) {
+            init = children.get(childIndex++);
+        }
+
+        if (childIndex < lastHeaderChild && !FOR_ASSIGNMENT.check(children.get(childIndex))) {
+            condition = children.get(childIndex++);
+        }
+
+        if (childIndex < lastHeaderChild && FOR_ASSIGNMENT.check(children.get(childIndex))) {
+            update = children.get(childIndex);
+        }
+
+        if (init != null) {
+            code.append(buildForAssignment(init));
+        }
+
+        code.append(condLabel).append(":\n");
+
+        if (condition != null) {
+            var conditionResult = exprVisitor.visit(condition);
+
+            code.append(conditionResult.getComputation());
+
+            code.append("if (")
+                    .append(conditionResult.getCode())
+                    .append(") goto ")
+                    .append(bodyLabel)
+                    .append(END_STMT);
+
+            code.append("goto ")
+                    .append(endLabel)
+                    .append(END_STMT);
+        } else {
+            code.append("goto ")
+                    .append(bodyLabel)
+                    .append(END_STMT);
+        }
+
+        code.append(bodyLabel).append(":\n");
+
+        code.append(visit(body));
+
+        if (update != null) {
+            code.append(buildForAssignment(update));
+        }
 
         code.append("goto ")
                 .append(condLabel)
