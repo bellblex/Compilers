@@ -274,11 +274,15 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         var op = node.get("op");
         var operand = visit(node.getChild(0));
 
-        StringBuilder computation = new StringBuilder();
-        computation.append(operand.getComputation());
-
         JmmType resultType = types.getExprType(node);
         String resultOllirType = ollirTypes.toOllirType(resultType);
+
+        if (op.equals("+")) {
+            return operand;
+        }
+
+        StringBuilder computation = new StringBuilder();
+        computation.append(operand.getComputation());
 
         String temp = ollirTypes.nextTemp() + resultOllirType;
 
@@ -288,6 +292,23 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
                     .append(ollirTypes.assignOp(resultType))
                     .append(SPACE)
                     .append("!")
+                    .append(resultOllirType)
+                    .append(SPACE)
+                    .append(operand.getCode())
+                    .append(END_STMT);
+
+            return new OllirExprResult(temp, computation.toString());
+        }
+
+        if (op.equals("-")) {
+            computation.append(temp)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(resultType))
+                    .append(SPACE)
+                    .append("0")
+                    .append(resultOllirType)
+                    .append(SPACE)
+                    .append("-")
                     .append(resultOllirType)
                     .append(SPACE)
                     .append(operand.getCode())
