@@ -50,6 +50,10 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         addVisit(PARAM, this::visitParam);
         addVisit(METHOD_DECL, this::visitMethodDecl);
 
+        addVisit(COMPOUND_STMT, this::visitCompoundStmt);
+        addVisit(IF_STMT, this::visitIfStmt);
+        addVisit(WHILE_STMT, this::visitWhileStmt);
+        addVisit(EXPR_STMT, this::visitExprStmt);
         addVisit(RETURN_STMT, this::visitReturn);
         addVisit(ASSIGN_STMT, this::visitAssignStmt);
         addVisit(ARRAY_ASSIGN_STMT, this::visitArrayAssignStmt);
@@ -344,6 +348,95 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                 .append(END_STMT);
 
         return code.toString();
+    }
+
+    private String visitCompoundStmt(JmmNode node, Void unused) {
+        StringBuilder code = new StringBuilder();
+
+        for (var stmt : node.getChildren()) {
+            code.append(visit(stmt));
+        }
+
+        return code.toString();
+    }
+
+    private String visitIfStmt(JmmNode node, Void unused) {
+        var condition = exprVisitor.visit(node.getChild(0));
+        var thenStmt = node.getChild(1);
+
+        var thenLabel = ollirTypes.nextTemp("if_then");
+        var endLabel = ollirTypes.nextTemp("if_end");
+
+        StringBuilder code = new StringBuilder();
+
+        code.append(condition.getComputation());
+
+        code.append("if (")
+                .append(condition.getCode())
+                .append(") goto ")
+                .append(thenLabel)
+                .append(END_STMT);
+
+        if (node.getNumChildren() > 2) {
+            var elseStmt = node.getChild(2);
+            code.append(visit(elseStmt));
+        }
+
+        code.append("goto ")
+                .append(endLabel)
+                .append(END_STMT);
+
+        code.append(thenLabel)
+                .append(":\n");
+
+        code.append(visit(thenStmt));
+
+        code.append(endLabel)
+                .append(":\n");
+
+        return code.toString();
+    }
+
+    private String visitWhileStmt(JmmNode node, Void unused) {
+        var condition = exprVisitor.visit(node.getChild(0));
+        var bodyStmt = node.getChild(1);
+
+        var condLabel = ollirTypes.nextTemp("while_cond");
+        var bodyLabel = ollirTypes.nextTemp("while_body");
+        var endLabel = ollirTypes.nextTemp("while_end");
+
+        StringBuilder code = new StringBuilder();
+
+        code.append(condLabel).append(":\n");
+
+        code.append(condition.getComputation());
+
+        code.append("if (")
+                .append(condition.getCode())
+                .append(") goto ")
+                .append(bodyLabel)
+                .append(END_STMT);
+
+        code.append("goto ")
+                .append(endLabel)
+                .append(END_STMT);
+
+        code.append(bodyLabel).append(":\n");
+
+        code.append(visit(bodyStmt));
+
+        code.append("goto ")
+                .append(condLabel)
+                .append(END_STMT);
+
+        code.append(endLabel).append(":\n");
+
+        return code.toString();
+    }
+
+    private String visitExprStmt(JmmNode node, Void unused) {
+        var expr = exprVisitor.visit(node.getChild(0));
+        return expr.getComputation();
     }
 
     private String visitReturn(JmmNode node, Void unused) {
