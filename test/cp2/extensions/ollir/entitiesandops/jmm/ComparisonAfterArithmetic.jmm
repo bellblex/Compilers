@@ -1,0 +1,8 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class ComparisonAfterArithmetic {
+
+    public boolean method(int a, int b, int c, int d) {
+        return a + b > c * d;
+    }
+}

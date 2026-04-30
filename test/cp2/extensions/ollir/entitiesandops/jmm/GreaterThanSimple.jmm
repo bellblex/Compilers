@@ -1,0 +1,8 @@
+package cp2.extensions.ollir.entitiesandops.jmm;
+
+class GreaterThanSimple {
+
+    public boolean method(int a, int b) {
+        return a > b;
+    }
+}
