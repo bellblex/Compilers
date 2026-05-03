@@ -1,0 +1,20 @@
+package cp2.extensions.ollir.calls.jmm;
+
+class VoidCallsInsideBranches {
+
+    public void sink(int value) {
+    }
+
+    public int method(boolean flag) {
+        int result;
+
+        if (flag) {
+            this.sink(1);
+        } else {
+            this.sink(2);
+        }
+
+        result = 0;
+        return result;
+    }
+}

@@ -1,0 +1,15 @@
+package cp2.extensions.ollir.calls.jmm;
+
+import util.io;
+
+class StaticResultAsVirtualArgument {
+
+    public int consume(int value) {
+        return value;
+    }
+
+    public void method() {
+        int result;
+        result = this.consume(io.read());
+    }
+}
