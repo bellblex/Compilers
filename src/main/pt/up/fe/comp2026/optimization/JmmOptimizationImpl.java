@@ -3,7 +3,11 @@ package pt.up.fe.comp2026.optimization;
 import pt.up.fe.comp.jmm.analysis.JmmSemanticsResult;
 import pt.up.fe.comp.jmm.ollir.JmmOptimization;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
-
+import pt.up.fe.comp2026.CompilerConfig;
+import pt.up.fe.comp2026.optimization.ast.AstNormalization;
+import pt.up.fe.comp2026.optimization.ast.constprop.AstOptimizationFoldingPropagation;
+import pt.up.fe.comp2026.optimization.ollir.OllirGeneratorVisitor;
+import pt.up.fe.comp2026.optimization.registerallocation.OllirRegisterAllocator;
 
 import java.util.Collections;
 
@@ -12,13 +16,8 @@ public class JmmOptimizationImpl implements JmmOptimization {
     @Override
     public OllirResult toOllir(JmmSemanticsResult semanticsResult) {
 
-        // Create visitor that will generate the OLLIR code
         var visitor = new OllirGeneratorVisitor(semanticsResult.getSymbolTable());
-
-        // Visit the AST and obtain OLLIR code
         var ollirCode = visitor.visit(semanticsResult.getRootNode());
-
-//        System.out.println("\nOLLIR:\n\n" + ollirCode);
 
         return new OllirResult(semanticsResult, ollirCode, Collections.emptyList());
     }
@@ -29,26 +28,18 @@ public class JmmOptimizationImpl implements JmmOptimization {
         var root = semanticsResult.getRootNode();
 
         /*
-         * Normalization should always run.
-         *
-         * These transformations are not optional optimizations. They simplify the AST
-         * for OLLIR generation and can prevent invalid OLLIR.
+         * Always normalize before OLLIR generation.
          */
         var normalizer = new AstNormalization(semanticsResult.getSymbolTable());
         normalizer.normalize(root);
 
-        var config = semanticsResult.config();
-
-        var optimize = config.getOrDefault("optimize", "false").equals("true")
-                || config.getOrDefault("o", "false").equals("true");
-
-        if (optimize) {
+        if (CompilerConfig.getOptimize(semanticsResult.config())) {
             var optimizer = new AstOptimizationFoldingPropagation(semanticsResult.getSymbolTable());
             optimizer.optimize(root);
 
             /*
-             * Run normalization again because optimizations such as branch elimination
-             * can change the final statement of a void method.
+             * Optimize can change the final structure of methods/statements,
+             * so normalize again afterwards.
              */
             normalizer.normalize(root);
         }
@@ -59,14 +50,13 @@ public class JmmOptimizationImpl implements JmmOptimization {
     @Override
     public OllirResult transformOllir(OllirResult ollirResult) {
 
-        if (ollirResult.config().getOrDefault("debug", "false").equals("true")) {
-            System.out.println("OLLIR CODE:");
-            System.out.println(ollirResult.getOllirCode());
-        }
+        var registerAllocation = CompilerConfig.getRegisterAllocation(ollirResult.config());
 
-        //TODO: Do your OLLIR-based optimizations here
+        if (registerAllocation >= 0) {
+            var allocator = new OllirRegisterAllocator(registerAllocation);
+            allocator.optimize(ollirResult);
+        }
 
         return ollirResult;
     }
-
 }

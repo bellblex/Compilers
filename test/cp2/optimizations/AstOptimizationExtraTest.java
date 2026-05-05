@@ -6,11 +6,11 @@ import pt.up.fe.comp.test.env.JmmTestEnv;
 import pt.up.fe.comp2026.ast.TypeUtils;
 import pt.up.fe.comp2026.jmm.ast.JmmAttributes;
 import pt.up.fe.comp2026.jmm.ast.JmmKind;
-import pt.up.fe.comp2026.optimization.AstOptimizationBranchElimination;
-import pt.up.fe.comp2026.optimization.AstOptimizationDeadCodeElimination;
-import pt.up.fe.comp2026.optimization.AstOptimizationFoldingPropagation;
-import pt.up.fe.comp2026.optimization.ConstantFoldingVisitor;
-import pt.up.fe.comp2026.optimization.ConstantPropagationVisitor;
+import pt.up.fe.comp2026.optimization.ast.cleanup.AstOptimizationBranchElimination;
+import pt.up.fe.comp2026.optimization.ast.cleanup.AstOptimizationDeadCodeElimination;
+import pt.up.fe.comp2026.optimization.ast.constprop.AstOptimizationFoldingPropagation;
+import pt.up.fe.comp2026.optimization.ast.constprop.ConstantFoldingVisitor;
+import pt.up.fe.comp2026.optimization.ast.constprop.ConstantPropagationVisitor;
 
 import java.util.ArrayList;
 import java.util.List;

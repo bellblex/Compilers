@@ -1,4 +1,4 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ollir;
 
 public class OllirExprResult {
 

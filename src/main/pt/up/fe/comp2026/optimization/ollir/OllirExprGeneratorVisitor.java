@@ -1,4 +1,4 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ollir;
 
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;

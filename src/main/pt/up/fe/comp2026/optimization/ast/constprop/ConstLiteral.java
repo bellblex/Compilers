@@ -1,7 +1,8 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ast.constprop;
 
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.jmm.ast.JmmKind;
+import pt.up.fe.comp2026.optimization.ast.utils.AstOptUtils;
 
 /**
  * A compile-time literal value that can be materialized back into the AST.

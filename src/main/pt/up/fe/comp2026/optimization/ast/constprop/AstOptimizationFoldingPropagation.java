@@ -1,18 +1,12 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ast.constprop;
 
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.ast.TypeUtils;
+import pt.up.fe.comp2026.optimization.ast.cleanup.AstOptimizationBranchElimination;
+import pt.up.fe.comp2026.optimization.ast.cleanup.AstOptimizationDeadCodeElimination;
+import pt.up.fe.comp2026.optimization.ast.cleanup.AstOptimizationDeadStoreElimination;
 
-/**
- * Runs AST optimizations until a fixed point:
- * - constant propagation
- * - constant folding
- * - branch elimination
- * - dead code elimination
- *
- * This mutates the AST in-place. The symbol table is intentionally left unchanged.
- */
 public final class AstOptimizationFoldingPropagation {
 
     private final SymbolTable table;
@@ -44,11 +38,15 @@ public final class AstOptimizationFoldingPropagation {
             var deadCodeElimination = new AstOptimizationDeadCodeElimination();
             var deadCodeChanged = deadCodeElimination.optimize(root);
 
+            var deadStoreElimination = new AstOptimizationDeadStoreElimination(types);
+            var deadStoreChanged = deadStoreElimination.optimize(root);
+
             changedThisIteration =
                     propagation.hasChanged()
                             || folding.hasChanged()
                             || branchChanged
-                            || deadCodeChanged;
+                            || deadCodeChanged
+                            || deadStoreChanged;
 
             anyChange |= changedThisIteration;
 

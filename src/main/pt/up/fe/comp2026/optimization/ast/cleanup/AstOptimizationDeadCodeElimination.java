@@ -1,7 +1,8 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ast.cleanup;
 
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
+import pt.up.fe.comp2026.optimization.ast.utils.AstOptUtils;
 
 import java.util.ArrayList;
 
@@ -98,9 +99,6 @@ public class AstOptimizationDeadCodeElimination extends AJmmVisitor<Void, Void> 
         changed = true;
     }
 
-    /**
-     * Returns true if executing this statement definitely returns from the method.
-     */
     private boolean guaranteesReturn(JmmNode stmt) {
         if (RETURN_STMT.check(stmt)) {
             return true;

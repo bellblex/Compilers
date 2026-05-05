@@ -1,6 +1,7 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ast.constprop;
 
 import pt.up.fe.comp.jmm.ast.JmmNode;
+import pt.up.fe.comp2026.optimization.ast.utils.AstOptUtils;
 
 import java.util.Optional;
 

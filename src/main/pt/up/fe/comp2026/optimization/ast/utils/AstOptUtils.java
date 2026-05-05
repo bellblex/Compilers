@@ -1,10 +1,11 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ast.utils;
 
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp.jmm.ast.JmmNodeImpl;
 import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.jmm.ast.JmmAttributes;
 import pt.up.fe.comp2026.jmm.ast.JmmKind;
+import pt.up.fe.comp2026.optimization.ast.constprop.ConstLiteral;
 
 import java.util.Optional;
 
@@ -164,9 +165,23 @@ public final class AstOptUtils {
         return Optional.of(forAssignment.getChild(0));
     }
 
+    /**
+     * Returns the return expression for non-void returns.
+     * Use getOptionalReturnExpr() when void returns are possible.
+     */
     public static JmmNode getReturnExpr(JmmNode returnStmt) {
         JmmKind.checkOrThrow(returnStmt, RETURN_STMT);
         return returnStmt.getChild(0);
+    }
+
+    public static Optional<JmmNode> getOptionalReturnExpr(JmmNode returnStmt) {
+        JmmKind.checkOrThrow(returnStmt, RETURN_STMT);
+
+        if (returnStmt.getNumChildren() == 0) {
+            return Optional.empty();
+        }
+
+        return Optional.of(returnStmt.getChild(0));
     }
 
     public static Optional<JmmNode> getExprStmtExpr(JmmNode exprStmt) {

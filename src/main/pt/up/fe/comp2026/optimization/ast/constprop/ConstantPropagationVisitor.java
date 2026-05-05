@@ -1,10 +1,11 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ast.constprop;
 
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.TypeUtils;
+import pt.up.fe.comp2026.optimization.ast.utils.AstOptUtils;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -13,17 +14,6 @@ import java.util.Set;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 
-/**
- * AST transformation that replaces variable uses with known literal constants.
- *
- * Example:
- *   a = 10;
- *   b = a + 5;
- *
- * becomes:
- *   a = 10;
- *   b = 10 + 5;
- */
 public final class ConstantPropagationVisitor extends AJmmVisitor<ConstEnv, Void> {
 
     private final TypeUtils types;
@@ -69,8 +59,6 @@ public final class ConstantPropagationVisitor extends AJmmVisitor<ConstEnv, Void
     }
 
     private Void visitClassDecl(JmmNode node, ConstEnv env) {
-        // The assignment asks for local-variable constant propagation.
-        // Do not declare fields in ConstEnv.
         for (var method : node.getChildren(METHOD_DECL)) {
             visit(method, null);
         }
@@ -105,13 +93,10 @@ public final class ConstantPropagationVisitor extends AJmmVisitor<ConstEnv, Void
     }
 
     private Void visitCompoundStmt(JmmNode node, ConstEnv env) {
-        env.pushScope();
-
         for (var child : node.getChildren()) {
             visit(child, env);
         }
 
-        env.popScope();
         return null;
     }
 
@@ -127,7 +112,6 @@ public final class ConstantPropagationVisitor extends AJmmVisitor<ConstEnv, Void
     }
 
     private Void visitArrayAssignStmt(JmmNode node, ConstEnv env) {
-        // Rewrite index expressions and assigned value, but do not try to treat arrays as constants.
         for (var child : new ArrayList<>(node.getChildren(EXPR))) {
             var newChild = rewriteExpr(child, env);
             markChangedIfReplaced(child, newChild);
@@ -159,10 +143,12 @@ public final class ConstantPropagationVisitor extends AJmmVisitor<ConstEnv, Void
         var newCond = rewriteExpr(cond, env);
         markChangedIfReplaced(cond, newCond);
 
-        var thenEnv = env.copy();
+        var original = env.copy();
+
+        var thenEnv = original.copy();
         visit(AstOptUtils.getIfThenBranch(node), thenEnv);
 
-        var elseEnv = env.copy();
+        var elseEnv = original.copy();
         AstOptUtils.getIfElseBranch(node).ifPresent(elseBranch -> visit(elseBranch, elseEnv));
 
         env.replaceWith(ConstEnv.merge(thenEnv, elseEnv));

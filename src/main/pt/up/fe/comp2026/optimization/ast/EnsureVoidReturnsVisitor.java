@@ -1,4 +1,4 @@
-package pt.up.fe.comp2026.optimization;
+package pt.up.fe.comp2026.optimization.ast;
 
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
@@ -6,6 +6,7 @@ import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp.jmm.ast.JmmNodeImpl;
 import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.TypeUtils;
+import pt.up.fe.comp2026.optimization.ast.utils.AstOptUtils;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.METHOD_DECL;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.RETURN_STMT;
