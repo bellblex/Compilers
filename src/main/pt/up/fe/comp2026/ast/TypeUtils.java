@@ -62,6 +62,7 @@ public class TypeUtils {
             case NEW_ARRAY_EXPR -> getNewArrayExprType(expr);
             case ARRAY_INIT_EXPR -> getArrayInitExprType(expr);
             case METHOD_CALL_EXPR -> getMethodCallExprType(expr);
+            case IMPLICIT_CALL_EXPR -> getImplicitCallExprType(expr);
             case LENGTH_EXPR -> intType();
             case PAREN_EXPR -> getExprType(expr.getChild(0));
             case UNARY_EXPR -> getUnaryExprType(expr);
@@ -262,6 +263,10 @@ public class TypeUtils {
             String destName = destClass.name();
             String srcName = srcClass.name();
 
+            if (isJavaLangObject(destClass)) {
+                return true;
+            }
+
             if (destName.equals(srcName)) {
                 return true;
             }
@@ -416,6 +421,14 @@ public class TypeUtils {
         return null;
     }
 
+    private JmmType getImplicitCallExprType(JmmNode call) {
+        var methodName = AstUtils.getCallMethodName(call);
+        var argNodes = AstUtils.getCallArgs(call);
+
+        var resolved = resolveMethodInClassHierarchy(table, methodName, argNodes);
+        return resolved.map(MethodSymbol::returnType).orElse(null);
+    }
+
     private JmmType getMemberAccessExprType(JmmNode expr) {
         var target = expr.getChild(0);
         var fieldName = expr.get("name");
@@ -542,11 +555,17 @@ public class TypeUtils {
         }
 
         if (from instanceof JmmClassType fromClass && to instanceof JmmClassType toClass) {
+            if (isJavaLangObject(toClass)) return true;
             if (fromClass.name().equals(toClass.name())) return true;
             if (fromClass.fullyQualifiedName().equals(toClass.fullyQualifiedName())) return true;
         }
 
         return false;
+    }
+
+    private boolean isJavaLangObject(JmmClassType type) {
+        return type.name().equals("Object")
+                || type.fullyQualifiedName().equals("java.lang.Object");
     }
 
     public Optional<MethodSymbol> resolveMethodInCurrentHierarchy(String methodName, List<JmmNode> argNodes) {

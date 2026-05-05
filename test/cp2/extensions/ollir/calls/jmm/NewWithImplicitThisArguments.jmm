@@ -1,0 +1,16 @@
+package cp2.extensions.ollir.calls.jmm;
+
+import java.util.Date;
+
+class NewWithImplicitThisArguments {
+
+    public int value() {
+        return 1;
+    }
+
+    public Date method() {
+        Date date;
+        date = new Date(value(), value(), value());
+        return date;
+    }
+}

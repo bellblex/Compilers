@@ -6,10 +6,10 @@ For the last delivery (CP3), complete the following sections.
 
 The sum of the participations should be 100%, for a group of four elements with balanced participation, this corresponds to 25% participation each.
 
-[Student 1] - [percentage]% 
-[Student 2] - [percentage]% 
-[Student 3] - [percentage]% 
-[Student 4] - [percentage]% 
+Bernardo Neves - [percentage]%  
+Eduarda Magno - [percentage]% 
+Guilherme Sá - [percentage]% 
+Bernardo Neves - [percentage]% 
 
 ## Declaration of AI Tools Used
 

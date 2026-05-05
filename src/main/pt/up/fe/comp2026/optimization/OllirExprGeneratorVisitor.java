@@ -4,6 +4,7 @@ import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
+import pt.up.fe.comp2026.ast.AccessType;
 import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.TypeUtils;
 
@@ -40,6 +41,14 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         addVisit(UNARY_EXPR, this::visitUnaryExpr);
     }
 
+    public OllirExprResult visitAsStatement(JmmNode node) {
+        if (METHOD_CALL_EXPR.check(node)) {
+            return buildMethodCall(node, false);
+        }
+
+        return visit(node);
+    }
+
     private OllirExprResult visitInteger(JmmNode node, Void unused) {
         var intType = TypeUtils.intType();
         String ollirIntType = ollirTypes.toOllirType(intType);
@@ -72,7 +81,15 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
     }
 
     private OllirExprResult visitMethodCall(JmmNode node, Void unused) {
-        var target = visit(AstUtils.getMethodCallTarget(node));
+        return buildMethodCall(node, true);
+    }
+
+    private OllirExprResult buildMethodCall(JmmNode node, boolean keepResult) {
+        var targetNode = AstUtils.getMethodCallTarget(node);
+        var isStaticCall = isStaticCallTarget(targetNode);
+        var target = isStaticCall
+                ? new OllirExprResult(getStaticCallTargetCode(targetNode))
+                : visit(targetNode);
 
         var methodName = ollirTypes.sanitizeId(AstUtils.getCallMethodName(node));
 
@@ -93,6 +110,14 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
 
         JmmType returnType = types.getExprType(node);
         String returnOllirType = ollirTypes.toOllirType(returnType);
+        String callCode = buildCallCode(isStaticCall, target.getCode(), methodName, argsCode, returnOllirType);
+
+        if (types.isVoid(returnType) || !keepResult) {
+            computation.append(callCode)
+                    .append(END_STMT);
+
+            return new OllirExprResult("", computation.toString());
+        }
 
         String temp = ollirTypes.nextTemp() + returnOllirType;
 
@@ -100,21 +125,46 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
                 .append(SPACE)
                 .append(ollirTypes.assignOp(returnType))
                 .append(SPACE)
-                .append("invokevirtual(")
-                .append(target.getCode())
+                .append(callCode)
+                .append(END_STMT);
+
+        return new OllirExprResult(temp, computation.toString());
+    }
+
+    private String buildCallCode(boolean isStaticCall, String targetCode, String methodName, StringBuilder argsCode, String returnOllirType) {
+        StringBuilder callCode = new StringBuilder();
+
+        callCode.append(isStaticCall ? "invokestatic(" : "invokevirtual(")
+                .append(targetCode)
                 .append(", \"")
                 .append(methodName)
                 .append("\"");
 
         if (!argsCode.isEmpty()) {
-            computation.append(", ").append(argsCode);
+            callCode.append(", ").append(argsCode);
         }
 
-        computation.append(")")
-                .append(returnOllirType)
-                .append(END_STMT);
+        callCode.append(")")
+                .append(returnOllirType);
 
-        return new OllirExprResult(temp, computation.toString());
+        return callCode.toString();
+    }
+
+    private boolean isStaticCallTarget(JmmNode target) {
+        if (!VAR_REF_EXPR.check(target)) {
+            return false;
+        }
+
+        if (target.getOptional("isStaticRef").orElse("false").equals("true")) {
+            return true;
+        }
+
+        var accessType = types.getVariableAccessType(target, target.get("name"));
+        return accessType == AccessType.IMPORT;
+    }
+
+    private String getStaticCallTargetCode(JmmNode target) {
+        return ollirTypes.sanitizeId(target.get("name"));
     }
 
     private OllirExprResult visitNewObject(JmmNode node, Void unused) {
