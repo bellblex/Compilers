@@ -10,6 +10,8 @@ import pt.up.fe.comp2026.ast.TypeUtils;
 import pt.up.fe.comp2026.ast.VisibilityModifier;
 import pt.up.fe.comp2026.jmm.ast.JmmAttributes;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Collectors;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
@@ -292,12 +294,11 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         StringBuilder code = new StringBuilder();
 
-        StringBuilder indicesCode = new StringBuilder();
+        List<String> indicesCode = new ArrayList<>();
         for (var idx : indexExprs) {
             var r = exprVisitor.visit(idx);
             code.append(r.getComputation());
-            if (!indicesCode.isEmpty()) indicesCode.append(", ");
-            indicesCode.append(r.getCode());
+            indicesCode.add(r.getCode());
         }
 
         var valueResult = exprVisitor.visit(valueNode);
@@ -308,17 +309,21 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
             throw new RuntimeException("Could not get type for variable: " + varName);
         }
 
-        JmmType elementType = types.getArrayElementType(varType);
-        if (elementType == null) {
+        if (indicesCode.isEmpty()) {
+            throw new RuntimeException("Array assignment has no index expressions");
+        }
+
+        JmmType currentArrayType = varType;
+        if (types.getArrayElementType(currentArrayType) == null) {
             throw new RuntimeException("Variable " + varName + " is not an array");
         }
 
         String safeVarName = ollirTypes.sanitizeId(varName);
         String varOllirType = ollirTypes.toOllirType(varType);
+        String currentArrayCode;
 
         if (types.isFieldAccess(node, varName)) {
             String tempArr = ollirTypes.nextTemp() + varOllirType;
-            // getfield into tempArr
             code.append(tempArr)
                     .append(SPACE)
                     .append(ollirTypes.assignOp(varType))
@@ -329,19 +334,41 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
                     .append(")")
                     .append(varOllirType)
                     .append(END_STMT);
-
-            String dest = tempArr + "[" + indicesCode.toString() + "]" + ollirTypes.toOllirType(elementType);
-            code.append(dest)
-                    .append(SPACE)
-                    .append(ollirTypes.assignOp(elementType))
-                    .append(SPACE)
-                    .append(valueResult.getCode())
-                    .append(END_STMT);
-
-            return code.toString();
+            currentArrayCode = tempArr;
+        } else {
+            currentArrayCode = safeVarName + varOllirType;
         }
 
-        String dest = safeVarName + varOllirType + "[" + indicesCode.toString() + "]" + ollirTypes.toOllirType(elementType);
+        // Flatten multidimensional writes: t0 := a[i0]; t0[i1] := v
+        for (int i = 0; i < indicesCode.size() - 1; i++) {
+            JmmType nestedArrayType = types.getArrayElementType(currentArrayType);
+            if (nestedArrayType == null) {
+                throw new RuntimeException("Too many indexes in assignment to '" + varName + "'");
+            }
+
+            String nestedArrayOllirType = ollirTypes.toOllirType(nestedArrayType);
+            String tempNestedArray = ollirTypes.nextTemp() + nestedArrayOllirType;
+
+            String access = currentArrayCode + "[" + indicesCode.get(i) + "]" + nestedArrayOllirType;
+
+            code.append(tempNestedArray)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(nestedArrayType))
+                    .append(SPACE)
+                    .append(access)
+                    .append(END_STMT);
+
+            currentArrayCode = tempNestedArray;
+            currentArrayType = nestedArrayType;
+        }
+
+        JmmType elementType = types.getArrayElementType(currentArrayType);
+        if (elementType == null) {
+            throw new RuntimeException("Could not determine element type for assignment to '" + varName + "'");
+        }
+
+        String lastIndex = indicesCode.get(indicesCode.size() - 1);
+        String dest = currentArrayCode + "[" + lastIndex + "]" + ollirTypes.toOllirType(elementType);
         code.append(dest)
                 .append(SPACE)
                 .append(ollirTypes.assignOp(elementType))

@@ -8,6 +8,8 @@ import pt.up.fe.comp2026.ast.AccessType;
 import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.TypeUtils;
 
+import java.util.List;
+
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 
 /**
@@ -35,7 +37,9 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         addVisit(NEW_OBJECT_EXPR, this::visitNewObject);
         addVisit(THIS_EXPR, this::visitThis);
         addVisit(METHOD_CALL_EXPR, this::visitMethodCall);
+        addVisit(IMPLICIT_CALL_EXPR, this::visitImplicitCall);
         addVisit(NEW_ARRAY_EXPR, this::visitNewArray);
+        addVisit(ARRAY_INIT_EXPR, this::visitArrayInit);
         addVisit(ARRAY_ACCESS_EXPR, this::visitArrayAccess);
         addVisit(LENGTH_EXPR, this::visitArrayLength);
         addVisit(UNARY_EXPR, this::visitUnaryExpr);
@@ -84,23 +88,36 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return buildMethodCall(node, true);
     }
 
+    private OllirExprResult visitImplicitCall(JmmNode node, Void unused) {
+        return buildMethodCall(node, true);
+    }
+
     private OllirExprResult buildMethodCall(JmmNode node, boolean keepResult) {
-        var targetNode = AstUtils.getMethodCallTarget(node);
-        var isStaticCall = isStaticCallTarget(targetNode);
-        var target = isStaticCall
-                ? new OllirExprResult(getStaticCallTargetCode(targetNode))
-                : visit(targetNode);
-
-        var methodName = ollirTypes.sanitizeId(AstUtils.getCallMethodName(node));
-
-        var args = AstUtils.getMethodCallArgs(node);
-
         StringBuilder computation = new StringBuilder();
 
-        computation.append(target.getComputation());
+        boolean explicitTarget = METHOD_CALL_EXPR.check(node);
+        boolean staticCall = false;
+        String targetCode;
+
+        if (explicitTarget) {
+            var targetNode = AstUtils.getMethodCallTarget(node);
+            staticCall = isStaticCallTarget(targetNode);
+
+            if (staticCall) {
+                targetCode = getStaticCallTargetCode(targetNode);
+            } else {
+                var target = visit(targetNode);
+                computation.append(target.getComputation());
+                targetCode = target.getCode();
+            }
+        } else {
+            targetCode = "this." + ollirTypes.sanitizeId(types.getCurrentClassSimpleName());
+        }
+
+        String methodName = ollirTypes.sanitizeId(AstUtils.getCallMethodName(node));
+        List<JmmNode> args = AstUtils.getCallArgs(node);
 
         StringBuilder argsCode = new StringBuilder();
-
         for (var arg : args) {
             var argResult = visit(arg);
             computation.append(argResult.getComputation());
@@ -108,19 +125,34 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
             argsCode.append(argResult.getCode());
         }
 
-        JmmType returnType = types.getExprType(node);
+        JmmType returnType = types.safeGetExprType(node);
+        if (returnType == null) {
+            returnType = TypeUtils.voidType();
+        }
+
+        String callType = staticCall ? "invokestatic" : "invokevirtual";
         String returnOllirType = ollirTypes.toOllirType(returnType);
-        String callCode = buildCallCode(isStaticCall, target.getCode(), methodName, argsCode, returnOllirType);
 
-        if (types.isVoid(returnType) || !keepResult) {
-            computation.append(callCode)
-                    .append(END_STMT);
+        StringBuilder callCode = new StringBuilder();
+        callCode.append(callType)
+                .append("(")
+                .append(targetCode)
+                .append(", \"")
+                .append(methodName)
+                .append("\"");
 
+        if (!argsCode.isEmpty()) {
+            callCode.append(", ").append(argsCode);
+        }
+
+        callCode.append(")").append(returnOllirType);
+
+        if (!keepResult || types.isVoid(returnType)) {
+            computation.append(callCode).append(END_STMT);
             return new OllirExprResult("", computation.toString());
         }
 
         String temp = ollirTypes.nextTemp() + returnOllirType;
-
         computation.append(temp)
                 .append(SPACE)
                 .append(ollirTypes.assignOp(returnType))
@@ -131,40 +163,25 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return new OllirExprResult(temp, computation.toString());
     }
 
-    private String buildCallCode(boolean isStaticCall, String targetCode, String methodName, StringBuilder argsCode, String returnOllirType) {
-        StringBuilder callCode = new StringBuilder();
-
-        callCode.append(isStaticCall ? "invokestatic(" : "invokevirtual(")
-                .append(targetCode)
-                .append(", \"")
-                .append(methodName)
-                .append("\"");
-
-        if (!argsCode.isEmpty()) {
-            callCode.append(", ").append(argsCode);
-        }
-
-        callCode.append(")")
-                .append(returnOllirType);
-
-        return callCode.toString();
-    }
-
-    private boolean isStaticCallTarget(JmmNode target) {
-        if (!VAR_REF_EXPR.check(target)) {
+    private boolean isStaticCallTarget(JmmNode targetNode) {
+        if (!VAR_REF_EXPR.check(targetNode)) {
             return false;
         }
 
-        if (target.getOptional("isStaticRef").orElse("false").equals("true")) {
+        if (targetNode.hasAttribute("isStaticRef") && Boolean.parseBoolean(targetNode.get("isStaticRef"))) {
             return true;
         }
 
-        var accessType = types.getVariableAccessType(target, target.get("name"));
+        var accessType = types.getVariableAccessType(targetNode, targetNode.get("name"));
         return accessType == AccessType.IMPORT;
     }
 
-    private String getStaticCallTargetCode(JmmNode target) {
-        return ollirTypes.sanitizeId(target.get("name"));
+    private String getStaticCallTargetCode(JmmNode targetNode) {
+        var rawName = targetNode.get("name");
+        var safeName = ollirTypes.sanitizeId(rawName);
+
+        // invokestatic expects a class identifier as caller, not a typed operand.
+        return safeName;
     }
 
     private OllirExprResult visitNewObject(JmmNode node, Void unused) {
@@ -249,6 +266,60 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         computation.append(")")
                 .append(arrayOllirType)
                 .append(END_STMT);
+
+        return new OllirExprResult(temp, computation.toString());
+    }
+
+    private OllirExprResult visitArrayInit(JmmNode node, Void unused) {
+        var elements = AstUtils.getArrayInitElements(node);
+
+        StringBuilder computation = new StringBuilder();
+
+        var intType = TypeUtils.intType();
+        String intOllirType = ollirTypes.toOllirType(intType);
+        String sizeLiteral = elements.size() + intOllirType;
+
+        JmmType arrayType = types.getExprType(node);
+        if (arrayType == null) {
+            throw new RuntimeException("Could not get type for array initializer");
+        }
+
+        String arrayOllirType = ollirTypes.toOllirType(arrayType);
+        JmmType elementType = types.getArrayElementType(arrayType);
+        if (elementType == null) {
+            throw new RuntimeException("Could not get element type for array initializer");
+        }
+
+        String elementOllirType = ollirTypes.toOllirType(elementType);
+
+        String temp = ollirTypes.nextTemp() + arrayOllirType;
+
+        computation.append(temp)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(arrayType))
+                .append(SPACE)
+                .append("new(array, ")
+                .append(sizeLiteral)
+                .append(")")
+                .append(arrayOllirType)
+                .append(END_STMT);
+
+        for (int i = 0; i < elements.size(); i++) {
+            var elem = elements.get(i);
+            var elemResult = visit(elem);
+            computation.append(elemResult.getComputation());
+
+            String indexCode = i + intOllirType;
+
+            String dest = temp + "[" + indexCode + "]" + elementOllirType;
+
+            computation.append(dest)
+                    .append(SPACE)
+                    .append(ollirTypes.assignOp(elementType))
+                    .append(SPACE)
+                    .append(elemResult.getCode())
+                    .append(END_STMT);
+        }
 
         return new OllirExprResult(temp, computation.toString());
     }
@@ -719,3 +790,6 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return new OllirExprResult(code);
     }
 }
+
+
+
