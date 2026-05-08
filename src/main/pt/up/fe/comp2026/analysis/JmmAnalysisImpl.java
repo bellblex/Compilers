@@ -28,9 +28,11 @@ public class JmmAnalysisImpl implements JmmAnalysis {
     private List<AnalysisPass> buildPasses(SymbolTable table) {
         return List.of(
                 new ImplicitThisPass(table),
+                new StaticContextPass(table),
                 new MethodCallsAnalysis(table),
                 new UndeclaredVariablePass(table),
                 new InvalidClassReferencePass(table),
+                new InvalidVoidTypePass(table),
                 new InvalidConditionPass(table),
                 new InvalidReturnPass(table),
                 new InvalidAssignmentPass(table),
