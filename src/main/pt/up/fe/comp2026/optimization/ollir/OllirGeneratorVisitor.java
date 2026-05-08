@@ -100,12 +100,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         code.append(" {\n\n");
 
-        /*
-         * Fields must be emitted at the beginning of the class.
-         *
-         * This handles the arbitrary-position requirement because the source grammar allows:
-         * (varDecl | methodDecl)*
-         */
+        // OLLIR fields must be emitted before methods, regardless of source order.
         for (var field : AstUtils.getClassFields(node)) {
             code.append("   ").append(buildFieldDecl(field));
         }
@@ -130,13 +125,6 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
         var fieldName = ollirTypes.sanitizeId(varDecl.get(JmmAttributes.VAR_DECL.NAME.getKey()));
         var fieldType = ollirTypes.toOllirType(AstUtils.getVarDeclTypeNode(varDecl));
 
-        /*
-         * Your grammar does not support field visibility:
-         *
-         * varDecl : typeNode=type name=ID ('=' expr)? ';'
-         *
-         * So do not emit public/private/protected for fields.
-         */
         return ".field " + fieldName + fieldType + END_STMT;
     }
 

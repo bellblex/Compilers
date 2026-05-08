@@ -18,13 +18,6 @@ import java.util.List;
  */
 public class JmmAnalysisImpl implements JmmAnalysis {
 
-
-    /**
-     * Analysis passes that will be applied to the AST.
-     *
-     * @param table
-     * @return
-     */
     private List<AnalysisPass> buildPasses(SymbolTable table) {
         return List.of(
                 new ImplicitThisPass(table),
@@ -71,11 +64,9 @@ public class JmmAnalysisImpl implements JmmAnalysis {
                 var hasSymbolTableErrors = passReports.stream()
                         .anyMatch(report -> report.getType() == ReportType.ERROR);
 
-
                 reports.addAll(passReports);
 
                 if (hasSymbolTableErrors) {
-                    System.out.println("Found errors: " + reports);
                     return new JmmSemanticsResult(semanticsResult, reports);
                 }
 
@@ -86,14 +77,10 @@ public class JmmAnalysisImpl implements JmmAnalysis {
                         "Problem while executing analysis pass '" + analysisVisitor.getClass() + "'",
                         e)
                 );
-                System.out.println("Exception: " + reports);
             }
 
         }
 
-
         return new JmmSemanticsResult(semanticsResult, reports);
     }
-
-
 }

@@ -21,7 +21,7 @@ public class InvalidVoidTypePass extends AnalysisVisitorWithTable {
 
     private Void visitVarDecl(JmmNode varDecl, SymbolTable unused) {
         var typeNode = AstUtils.getVarDeclTypeNode(varDecl);
-        if (isVoid(typeNode)) {
+        if (typeNode.get("name").equals("void")) {
             addReport(newError(typeNode, "Variable declarations cannot have type void."));
         }
 
@@ -30,14 +30,10 @@ public class InvalidVoidTypePass extends AnalysisVisitorWithTable {
 
     private Void visitParam(JmmNode param, SymbolTable unused) {
         var typeNode = AstUtils.getParamTypeNode(param);
-        if (isVoid(typeNode)) {
+        if (typeNode.get("name").equals("void")) {
             addReport(newError(typeNode, "Method parameters cannot have type void."));
         }
 
         return null;
-    }
-
-    private boolean isVoid(JmmNode typeNode) {
-        return typeNode.get("name").equals("void");
     }
 }
