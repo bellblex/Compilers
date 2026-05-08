@@ -526,13 +526,7 @@ public class OllirGeneratorVisitor extends AJmmVisitor<Void, String> {
 
         var children = node.getChildren();
 
-        /*
-         * Grammar:
-         * FOR '(' forAssignment? ';' expr? ';' forAssignment? ')' stmt
-         *
-         * The body statement is always the last child.
-         * The optional init/condition/update appear before it.
-         */
+        // The body statement is always last; optional init/condition/update appear before it.
         var body = children.get(children.size() - 1);
 
         JmmNode init = null;

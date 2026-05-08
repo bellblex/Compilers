@@ -15,6 +15,9 @@ import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 
 public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
 
+    private record ResolvedCall(MethodSymbol method, boolean importedCall) {
+    }
+
     public MethodCallsAnalysis(SymbolTable table) {
         super(table);
     }
@@ -42,86 +45,135 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
         var target = AstUtils.getMethodCallTarget(call);
         var methodName = call.get("method");
         var argNodes = new ArrayList<>(AstUtils.getMethodCallArgs(call));
-
         var targetType = getTypes().safeGetExprType(target);
+
         if (targetType == null) {
             addReport(newError(call,
                     "Could not determine target type of method call '" + methodName + "'"));
             return null;
         }
 
+        var resolvedCall = resolveCall(call, methodName, argNodes, targetType);
+        if (resolvedCall.isEmpty()) {
+            return null;
+        }
+
+        var method = resolvedCall.get().method();
+        validateArguments(call, methodName, argNodes, method, resolvedCall.get().importedCall());
+
+        if (!markStaticCall(call, target, methodName, method)) {
+            return null;
+        }
+
+        return null;
+    }
+
+    private Optional<ResolvedCall> resolveCall(
+            JmmNode call,
+            String methodName,
+            List<JmmNode> argNodes,
+            JmmType targetType
+    ) {
+        if (targetType instanceof JmmClassType classType) {
+            return resolveClassTargetCall(call, methodName, argNodes, classType.name());
+        }
+
+        return resolveNonClassTargetCall(call, methodName, argNodes, targetType);
+    }
+
+    private Optional<ResolvedCall> resolveClassTargetCall(
+            JmmNode call,
+            String methodName,
+            List<JmmNode> argNodes,
+            String targetClass
+    ) {
         var currentClass = getTypes().getCurrentClassSimpleName();
 
-        Optional<MethodSymbol> resolvedMethod;
-        boolean importedCall = false;
-        String targetClass;
-
-        if (targetType instanceof JmmClassType classType) {
-            targetClass = classType.name();
-        } else {
-            resolvedMethod = getTypes().resolveMethodInCurrentHierarchy(methodName, argNodes);
-
-            if (resolvedMethod.isEmpty()) {
-                addReport(newError(call,
-                        "Method call target must be an object or class, got '" + targetType + "'"));
-                return null;
-            }
-
-            targetClass = currentClass;
+        if (targetClass.equals(currentClass) || targetClass.equals(getTypes().getCurrentSuperSimpleName())) {
+            return resolveCurrentHierarchyCall(call, methodName, argNodes, currentClass);
         }
 
-        if (targetType instanceof JmmClassType) {
-            if (targetClass.equals(currentClass) || targetClass.equals(getTypes().getCurrentSuperSimpleName())) {
-                resolvedMethod = getTypes().resolveMethodInCurrentHierarchy(methodName, argNodes);
+        return resolveImportedCall(call, methodName, argNodes, targetClass);
+    }
 
-                if (resolvedMethod.isEmpty()) {
-                    addReport(newError(call,
-                            "Method '" + methodName + "' was not found in class '"
-                                    + currentClass + "' or its superclasses"));
-                    return null;
-                }
-            } else {
-                importedCall = true;
+    private Optional<ResolvedCall> resolveCurrentHierarchyCall(
+            JmmNode call,
+            String methodName,
+            List<JmmNode> argNodes,
+            String currentClass
+    ) {
+        var resolvedMethod = getTypes().resolveMethodInCurrentHierarchy(methodName, argNodes);
 
-                var importedTable = table.getImportedSymbolTable(targetClass);
-                if (importedTable.isEmpty()) {
-                    addReport(newError(call,
-                            "Class '" + targetClass + "' is not imported"));
-                    return null;
-                }
-
-                var methods = importedTable.get().getMethods(methodName);
-                if (methods.isEmpty()) {
-                    addReport(newError(call,
-                            "Method '" + methodName + "' was not found in class '" + targetClass + "'"));
-                    return null;
-                }
-
-                resolvedMethod = getTypes().resolveBestImportedMethod(methods, argNodes);
-                if (resolvedMethod.isEmpty()) {
-                    addReport(newError(call,
-                            "No overload of method '" + methodName + "' in class '" +
-                                    targetClass + "' matches the given arguments"));
-                    return null;
-                }
-            }
-        } else {
-            resolvedMethod = getTypes().resolveMethodInCurrentHierarchy(methodName, argNodes);
-            if (resolvedMethod.isEmpty()) {
-                addReport(newError(call,
-                        "Method call target must be an object or class, got '" + targetType + "'"));
-                return null;
-            }
+        if (resolvedMethod.isEmpty()) {
+            addReport(newError(call,
+                    "Method '" + methodName + "' was not found in class '"
+                            + currentClass + "' or its superclasses"));
+            return Optional.empty();
         }
 
-        var method = resolvedMethod.get();
+        return Optional.of(new ResolvedCall(resolvedMethod.get(), false));
+    }
+
+    private Optional<ResolvedCall> resolveImportedCall(
+            JmmNode call,
+            String methodName,
+            List<JmmNode> argNodes,
+            String targetClass
+    ) {
+        var importedTable = table.getImportedSymbolTable(targetClass);
+        if (importedTable.isEmpty()) {
+            addReport(newError(call, "Class '" + targetClass + "' is not imported"));
+            return Optional.empty();
+        }
+
+        var methods = importedTable.get().getMethods(methodName);
+        if (methods.isEmpty()) {
+            addReport(newError(call,
+                    "Method '" + methodName + "' was not found in class '" + targetClass + "'"));
+            return Optional.empty();
+        }
+
+        var resolvedMethod = getTypes().resolveBestImportedMethod(methods, argNodes);
+        if (resolvedMethod.isEmpty()) {
+            addReport(newError(call,
+                    "No overload of method '" + methodName + "' in class '"
+                            + targetClass + "' matches the given arguments"));
+            return Optional.empty();
+        }
+
+        return Optional.of(new ResolvedCall(resolvedMethod.get(), true));
+    }
+
+    private Optional<ResolvedCall> resolveNonClassTargetCall(
+            JmmNode call,
+            String methodName,
+            List<JmmNode> argNodes,
+            JmmType targetType
+    ) {
+        var resolvedMethod = getTypes().resolveMethodInCurrentHierarchy(methodName, argNodes);
+        if (resolvedMethod.isEmpty()) {
+            addReport(newError(call,
+                    "Method call target must be an object or class, got '" + targetType + "'"));
+            return Optional.empty();
+        }
+
+        return Optional.of(new ResolvedCall(resolvedMethod.get(), false));
+    }
+
+    private void validateArguments(
+            JmmNode call,
+            String methodName,
+            List<JmmNode> argNodes,
+            MethodSymbol method,
+            boolean importedCall
+    ) {
         var params = method.parameters();
 
         if (argNodes.size() != params.size()) {
             addReport(newError(call,
                     "Method '" + methodName + "' expects " + params.size()
                             + " arguments but got " + argNodes.size()));
-            return null;
+            return;
         }
 
         for (int i = 0; i < argNodes.size(); i++) {
@@ -147,18 +199,20 @@ public class MethodCallsAnalysis extends AnalysisVisitorWithTable {
                                 + "' but expected '" + paramType + "'"));
             }
         }
+    }
 
+    private boolean markStaticCall(JmmNode call, JmmNode target, String methodName, MethodSymbol method) {
         if (isStaticCall(target)) {
             if (!method.isStatic()) {
                 addReport(newError(call,
                         "Cannot call non-static method '" + methodName + "' as a static method"));
-                return null;
+                return false;
             }
 
             target.put("isStaticRef", "true");
         }
 
-        return null;
+        return true;
     }
 
     private Void visitNewObjectExpr(JmmNode newObj, SymbolTable unused) {

@@ -3,11 +3,9 @@ package pt.up.fe.comp2026.analysis;
 import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.ast.JmmNode;
-import pt.up.fe.comp2026.symboltable.JmmSymbolTable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.IMPLICIT_CALL_EXPR;
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.METHOD_CALL_EXPR;
@@ -26,16 +24,15 @@ public class ImplicitThisPass extends AnalysisVisitorWithTable {
 
     private Void visitImplicitCall(JmmNode call, SymbolTable unused) {
         var methodName = call.get("name");
-        var currentClass = getSimpleName(table.getFullyQualifiedName());
         var argNodes = new ArrayList<>(call.getChildren());
 
-        var resolvedMethod = findMethodInHierarchy(this.table, methodName, argNodes);
+        var resolvedMethod = types.resolveMethodInCurrentHierarchy(methodName, argNodes);
 
         if (resolvedMethod.isEmpty()) {
             addReport(newError(
                     call,
                     "Method '" + methodName + "' was not found in class '"
-                            + currentClass + "' or its superclasses"
+                            + types.getCurrentClassSimpleName() + "' or its superclasses"
             ));
         } else {
             validateArguments(call, methodName, argNodes, resolvedMethod.get());
@@ -88,39 +85,5 @@ public class ImplicitThisPass extends AnalysisVisitorWithTable {
         }
 
         call.replace(newCall);
-    }
-
-    private Optional<MethodSymbol> findMethodInHierarchy(JmmSymbolTable rootTable, String methodName, List<JmmNode> argNodes) {
-        Optional<SymbolTable> currentTable = Optional.of(rootTable);
-
-        while (currentTable.isPresent()) {
-            var methods = currentTable.get().getMethods(methodName);
-
-            for (var method : methods) {
-                if (method.parameters().size() == argNodes.size()) {
-                    return Optional.of(method);
-                }
-            }
-
-            if (!methods.isEmpty()) {
-                return Optional.of(methods.getFirst());
-            }
-
-            var superclassFullName = currentTable.get().getSuperFullyQualifiedName();
-            if (superclassFullName == null) {
-                return Optional.empty();
-            }
-
-            currentTable = rootTable.getImportedSymbolTable(superclassFullName);
-        }
-
-        return Optional.empty();
-    }
-
-    private String getSimpleName(String fullyQualifiedName) {
-        int lastDot = fullyQualifiedName.lastIndexOf('.');
-        return lastDot < 0
-                ? fullyQualifiedName
-                : fullyQualifiedName.substring(lastDot + 1);
     }
 }
