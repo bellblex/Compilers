@@ -34,6 +34,8 @@ public class JasminGenerator {
 
     boolean isInsideAssignment;
 
+    private int labelCounter = 0;
+
     private final JasminUtils types;
     private OptUtils utils;
     private final FunctionClassMap<TreeNode, String> generators;
@@ -57,6 +59,10 @@ public class JasminGenerator {
         generators.put(LiteralElement.class, this::generateLiteral);
         generators.put(Operand.class, this::generateOperand);
         generators.put(BinaryOpInstruction.class, this::generateBinaryOp);
+        generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
+        generators.put(SingleOpCondInstruction.class, this::generateSingleOpCond);
+        generators.put(OpCondInstruction.class, this::generateOpCond);
+        generators.put(GotoInstruction.class, this::generateGoto);
         generators.put(ReturnInstruction.class, this::generateReturn);
     }
 
@@ -86,6 +92,9 @@ public class JasminGenerator {
         return code;
     }
 
+    private String nextLabel(String prefix) {
+        return prefix + "_" + (labelCounter++);
+    }
 
     private String generateClassUnit(ClassUnit classUnit) {
 
@@ -93,7 +102,7 @@ public class JasminGenerator {
 
         // generate class name
         var nameWithPackage = ollirResult.getOllirClass().getClassFullyQualifiedName().replace('.', '/');
-        code.append(".class ").append(nameWithPackage).append(NL).append(NL);
+        code.append(".class public ").append(nameWithPackage).append(NL).append(NL);
 
         // TODO: When you support 'extends', this must be updated
         var fullSuperClass =  "java/lang/Object";
@@ -159,6 +168,10 @@ public class JasminGenerator {
 
         var bodyCode = new StringBuilder();
         for (var inst : method.getInstructions()) {
+
+            for (var label : method.getLabels(inst)) {
+                bodyCode.append(label).append(":").append(NL);
+            }
             var instCode = StringLines.getLines(apply(inst)).stream()
                     .collect(Collectors.joining(NL + TAB, TAB, NL));
 
@@ -169,7 +182,7 @@ public class JasminGenerator {
         code.append(TAB).append(".limit stack 99").append(NL);
         code.append(TAB).append(".limit locals 99").append(NL);
 
-        code.append(TAB).append(bodyCode);
+        code.append(bodyCode);
 
         code.append(".end method\n");
         //System.out.println("METHOD:\n" + code);
@@ -223,6 +236,27 @@ public class JasminGenerator {
         return types.getLoad(reg) + NL;
     }
 
+    private String generateUnaryOp(UnaryOpInstruction unaryOp) {
+
+        var code = new StringBuilder();
+
+        code.append(apply(unaryOp.getOperand()));
+
+        var opType = unaryOp.getOperation().getOpType();
+
+        if (opType.name().equals("NOT")
+                || opType.name().equals("NOTB")
+                || opType.name().equals("LOGICAL_NOT")) {
+
+            code.append("iconst_1").append(NL);
+            code.append("ixor").append(NL);
+
+        } else {
+            throw new NotImplementedException(opType);
+        }
+
+        return code.toString();
+    }
 
     private String generateBinaryOp(BinaryOpInstruction binaryOp) {
 
@@ -232,19 +266,75 @@ public class JasminGenerator {
         code.append(apply(binaryOp.getLeftOperand()));
         code.append(apply(binaryOp.getRightOperand()));
 
+        var opType = binaryOp.getOperation().getOpType();
 
-        var typePrefix = types.getTypePrefix(binaryOp.getOperation().getTypeInfo());
+        if (opType.name().equals("ADD")) {
+            code.append("iadd").append(NL);
 
-        // apply operation
-        var op = switch (binaryOp.getOperation().getOpType()) {
-            case ADD -> "add";
-            case MUL -> "mul";
-            default -> throw new NotImplementedException(binaryOp.getOperation().getOpType());
-        };
+        } else if (opType.name().equals("SUB")) {
+            code.append("isub").append(NL);
 
-        code.append(typePrefix + op).append(NL);
+        } else if (opType.name().equals("MUL")) {
+            code.append("imul").append(NL);
+
+        } else if (opType.name().equals("DIV")) {
+            code.append("idiv").append(NL);
+
+        } else if (opType.name().equals("AND") || opType.name().equals("ANDB")) {
+            code.append("iand").append(NL);
+
+        } else if (opType.name().equals("LTH")) {
+            var trueLabel = nextLabel("lt_true");
+            var endLabel = nextLabel("lt_end");
+
+            code.append("if_icmplt ").append(trueLabel).append(NL);
+            code.append("iconst_0").append(NL);
+            code.append("goto ").append(endLabel).append(NL);
+            code.append(trueLabel).append(":").append(NL);
+            code.append("iconst_1").append(NL);
+            code.append(endLabel).append(":").append(NL);
+
+        }  else if (opType.name().equals("EQ")) {
+        var trueLabel = nextLabel("eq_true");
+        var endLabel = nextLabel("eq_end");
+
+        code.append("if_icmpeq ").append(trueLabel).append(NL);
+        code.append("iconst_0").append(NL);
+        code.append("goto ").append(endLabel).append(NL);
+        code.append(trueLabel).append(":").append(NL);
+        code.append("iconst_1").append(NL);
+        code.append(endLabel).append(":").append(NL);
+
+    }else {
+            throw new NotImplementedException(opType);
+        }
 
         return code.toString();
+    }
+
+    private String generateOpCond(OpCondInstruction condInst) {
+
+        var code = new StringBuilder();
+
+        code.append(apply(condInst.getCondition()));
+        code.append("ifne ").append(condInst.getLabel()).append(NL);
+
+        return code.toString();
+    }
+
+
+    private String generateSingleOpCond(SingleOpCondInstruction condInst) {
+
+        var code = new StringBuilder();
+
+        code.append(apply(condInst.getCondition()));
+        code.append("ifne ").append(condInst.getLabel()).append(NL);
+
+        return code.toString();
+    }
+
+    private String generateGoto(GotoInstruction gotoInst) {
+        return "goto " + gotoInst.getLabel() + NL;
     }
 
     private String generateReturn(ReturnInstruction returnInst) {
