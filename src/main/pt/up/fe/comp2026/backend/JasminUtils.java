@@ -46,6 +46,19 @@ public class JasminUtils {
     }
 
 
+    public String getClassFullName(String className) {
+        if (className == null || className.isBlank()
+                || className.equals("Object")
+                || className.equals("java.lang.Object")) {
+            return "java/lang/Object";
+        }
+
+        if (className.contains(".")) {
+            return className.replace('.', '/');
+        }
+
+        return fullClassnames.getOrDefault(className, className);
+    }
 
     public String getTypePrefix(Type type) {
         if (type instanceof BuiltinType builtinType) {

@@ -61,6 +61,7 @@ public class JasminGenerator {
         generators.put(BinaryOpInstruction.class, this::generateBinaryOp);
         generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
         generators.put(GetFieldInstruction.class, this::generateGetField);
+        generators.put(PutFieldInstruction.class, this::generatePutField);
         generators.put(SingleOpCondInstruction.class, this::generateSingleOpCond);
         generators.put(OpCondInstruction.class, this::generateOpCond);
         generators.put(GotoInstruction.class, this::generateGoto);
@@ -105,8 +106,8 @@ public class JasminGenerator {
         var nameWithPackage = ollirResult.getOllirClass().getClassFullyQualifiedName().replace('.', '/');
         code.append(".class public ").append(nameWithPackage).append(NL).append(NL);
 
-        // TODO: When you support 'extends', this must be updated
-        var fullSuperClass =  "java/lang/Object";
+        var superClass = classUnit.getSuperClass();
+        var fullSuperClass =  types.getClassFullName(superClass);
 
         code.append(".super ").append(fullSuperClass).append(NL);
 
@@ -267,6 +268,31 @@ public class JasminGenerator {
                 .replace('.', '/');
 
         code.append("getfield ")
+                .append(owner)
+                .append("/")
+                .append(fieldName)
+                .append(" ")
+                .append(fieldDescriptor)
+                .append(NL);
+
+        return code.toString();
+    }
+
+    private String generatePutField(PutFieldInstruction putField) {
+        var code = new StringBuilder();
+
+        code.append(apply(putField.getObject()));
+        code.append(apply(putField.getValue()));
+
+        var fieldOperand = (Operand) putField.getField();
+        var fieldName = fieldOperand.getName();
+        var fieldDescriptor = types.getTypeDescriptor(fieldOperand.getType());
+
+        var owner = ollirResult.getOllirClass()
+                .getClassFullyQualifiedName()
+                .replace('.', '/');
+
+        code.append("putfield ")
                 .append(owner)
                 .append("/")
                 .append(fieldName)
