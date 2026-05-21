@@ -13,6 +13,7 @@ import pt.up.fe.specs.util.utilities.StringLines;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.Optional;
 
 /**
  * Generates Jasmin code from an OllirResult.
@@ -214,28 +215,101 @@ public class JasminGenerator {
         try {
             isInsideAssignment = true;
 
-
             var code = new StringBuilder();
 
             // store value in the stack in destination
             var lhs = assign.getDest();
 
-            // generate code for loading what's on the right
-            code.append(apply(assign.getRhs()));
-
-
             // Assume Operand
             var operand = (Operand) lhs;
-
-
             // get register
             var reg = currentMethod.getVarTable().get(operand.getName());
 
+            var iinc = tryGenerateIinc(operand, reg, assign.getRhs());
+            if (iinc.isPresent()) {
+                return iinc.get();
+            }
+
+            code.append(apply(assign.getRhs()));
             code.append(types.getStore(reg)).append(NL);
 
             return code.toString();
         } finally {
             isInsideAssignment = false;
+        }
+    }
+
+    private Optional<String> tryGenerateIinc(Operand lhs, Descriptor lhsReg, Instruction rhs) {
+        if (lhsReg == null || lhsReg.getVirtualReg() < 0) {
+            return Optional.empty();
+        }
+
+        if (!types.getTypePrefix(lhsReg.getVarType()).equals("i")) {
+            return Optional.empty();
+        }
+
+        if (!(rhs instanceof BinaryOpInstruction binaryOp)) {
+            return Optional.empty();
+        }
+
+        var opType = binaryOp.getOperation().getOpType().name();
+
+        if (!opType.equals("ADD") && !opType.equals("SUB")) {
+            return Optional.empty();
+        }
+
+        var increment = getIincIncrement(lhs, binaryOp, opType);
+        if (increment.isEmpty()) {
+            return Optional.empty();
+        }
+
+        var value = increment.get();
+
+        if (value < Byte.MIN_VALUE || value > Byte.MAX_VALUE) {
+            return Optional.empty();
+        }
+
+        return Optional.of("iinc " + lhsReg.getVirtualReg() + " " + value + NL);
+    }
+
+    private Optional<Integer> getIincIncrement(Operand lhs, BinaryOpInstruction binaryOp, String opType) {
+        var left = binaryOp.getLeftOperand();
+        var right = binaryOp.getRightOperand();
+
+        // i = i + c
+        if (isSameOperand(lhs, left) && right instanceof LiteralElement literal) {
+            return parseIntegerLiteral(literal);
+        }
+
+        // i = c + i
+        if (opType.equals("ADD") && isSameOperand(lhs, right) && left instanceof LiteralElement literal) {
+            return parseIntegerLiteral(literal);
+        }
+
+        // i = i - c
+        if (opType.equals("SUB") && isSameOperand(lhs, left) && right instanceof LiteralElement literal) {
+            return parseIntegerLiteral(literal).map(value -> -value);
+        }
+
+        return Optional.empty();
+    }
+
+    private boolean isSameOperand(Operand lhs, Element element) {
+        return element instanceof Operand operand && operand.getName().equals(lhs.getName());
+    }
+
+    private Optional<Integer> parseIntegerLiteral(LiteralElement literal) {
+        var literalValue = literal.getLiteral();
+
+        var dotIndex = literalValue.indexOf('.');
+        if (dotIndex != -1) {
+            literalValue = literalValue.substring(0, dotIndex);
+        }
+
+        try {
+            return Optional.of(Integer.parseInt(literalValue));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
         }
     }
 
