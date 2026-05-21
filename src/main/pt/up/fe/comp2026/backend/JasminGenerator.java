@@ -244,7 +244,52 @@ public class JasminGenerator {
     }
 
     private String generateLiteral(LiteralElement literal) {
-        return "ldc " + literal.getLiteral() + NL;
+        var literalValue = literal.getLiteral();
+
+        if (literalValue.equals("true")) {
+            return "iconst_1" + NL;
+        }
+
+        if (literalValue.equals("false")) {
+            return "iconst_0" + NL;
+        }
+
+        var cleanLiteral = literalValue;
+        var dotIndex = cleanLiteral.indexOf('.');
+        if (dotIndex != -1) {
+            cleanLiteral = cleanLiteral.substring(0, dotIndex);
+        }
+
+        try {
+            var value = Integer.parseInt(cleanLiteral);
+
+            if (value >= -1 && value <= 5) {
+                return switch (value) {
+                    case -1 -> "iconst_m1" + NL;
+                    case 0 -> "iconst_0" + NL;
+                    case 1 -> "iconst_1" + NL;
+                    case 2 -> "iconst_2" + NL;
+                    case 3 -> "iconst_3" + NL;
+                    case 4 -> "iconst_4" + NL;
+                    case 5 -> "iconst_5" + NL;
+                    default -> throw new RuntimeException("Unexpected iconst value: " + value);
+                };
+            }
+
+            if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
+                return "bipush " + value + NL;
+            }
+
+            if (value >= Short.MIN_VALUE && value <= Short.MAX_VALUE) {
+                return "sipush " + value + NL;
+            }
+
+            return "ldc " + value + NL;
+
+        } catch (NumberFormatException e) {
+            // non-integer literals continua ldc
+            return "ldc " + literalValue + NL;
+        }
     }
 
     private String generateOperand(Operand operand) {
