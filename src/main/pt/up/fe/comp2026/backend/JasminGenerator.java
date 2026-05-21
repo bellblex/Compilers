@@ -490,52 +490,121 @@ public class JasminGenerator {
         return code.toString();
     }
 
-    private String generateBinaryOp(BinaryOpInstruction binaryOp) {
+    private boolean isZeroLiteral(Element element) {
+        if (!(element instanceof LiteralElement literal)) {
+            return false;
+        }
 
+        var value = literal.getLiteral();
+
+        var dotIndex = value.indexOf('.');
+        if (dotIndex != -1) {
+            value = value.substring(0, dotIndex);
+        }
+
+        return value.equals("0");
+    }
+
+    private String getZeroComparisonInstruction(String opType, boolean zeroOnLeft) {
+        return switch (opType) {
+            case "LTH" -> zeroOnLeft ? "ifgt" : "iflt";
+            case "GTE" -> zeroOnLeft ? "ifle" : "ifge";
+            case "LTE" -> zeroOnLeft ? "ifge" : "ifle";
+            case "GTH" -> zeroOnLeft ? "iflt" : "ifgt";
+            case "EQ" -> "ifeq";
+            case "NEQ" -> "ifne";
+            default -> null;
+        };
+    }
+
+    private String generateBooleanResultFromBranch(String branchInstruction) {
         var code = new StringBuilder();
 
-        // load values on the left and on the right
-        code.append(apply(binaryOp.getLeftOperand()));
-        code.append(apply(binaryOp.getRightOperand()));
+        var trueLabel = nextLabel("cmp_true");
+        var endLabel = nextLabel("cmp_end");
 
-        var opType = binaryOp.getOperation().getOpType();
-
-        if (opType.name().equals("ADD")) {
-            code.append("iadd").append(NL);
-
-        } else if (opType.name().equals("SUB")) {
-            code.append("isub").append(NL);
-
-        } else if (opType.name().equals("MUL")) {
-            code.append("imul").append(NL);
-
-        } else if (opType.name().equals("DIV")) {
-            code.append("idiv").append(NL);
-
-        } else if (opType.name().equals("AND") || opType.name().equals("ANDB")) {
-            code.append("iand").append(NL);
-
-        } else if (opType.name().equals("LTH")) {
-            var trueLabel = nextLabel("lt_true");
-            var endLabel = nextLabel("lt_end");
-
-            code.append("if_icmplt ").append(trueLabel).append(NL);
-            code.append("iconst_0").append(NL);
-            code.append("goto ").append(endLabel).append(NL);
-            code.append(trueLabel).append(":").append(NL);
-            code.append("iconst_1").append(NL);
-            code.append(endLabel).append(":").append(NL);
-
-        }  else if (opType.name().equals("EQ")) {
-        var trueLabel = nextLabel("eq_true");
-        var endLabel = nextLabel("eq_end");
-
-        code.append("if_icmpeq ").append(trueLabel).append(NL);
+        code.append(branchInstruction).append(" ").append(trueLabel).append(NL);
         code.append("iconst_0").append(NL);
         code.append("goto ").append(endLabel).append(NL);
         code.append(trueLabel).append(":").append(NL);
         code.append("iconst_1").append(NL);
         code.append(endLabel).append(":").append(NL);
+
+        return code.toString();
+    }
+
+    private String generateBinaryOp(BinaryOpInstruction binaryOp) {
+
+        var code = new StringBuilder();
+
+        var opType = binaryOp.getOperation().getOpType();
+        var opTypeName = opType.name();
+
+        if (opTypeName.equals("ADD")) {
+            // load values on the left and on the right
+            code.append(apply(binaryOp.getLeftOperand()));
+            code.append(apply(binaryOp.getRightOperand()));
+            code.append("iadd").append(NL);
+
+        } else if (opTypeName.equals("SUB")) {
+            // load values on the left and on the right
+            code.append(apply(binaryOp.getLeftOperand()));
+            code.append(apply(binaryOp.getRightOperand()));
+            code.append("isub").append(NL);
+
+        } else if (opTypeName.equals("MUL")) {
+            // load values on the left and on the right
+            code.append(apply(binaryOp.getLeftOperand()));
+            code.append(apply(binaryOp.getRightOperand()));
+            code.append("imul").append(NL);
+
+        } else if (opTypeName.equals("DIV")) {
+            // load values on the left and on the right
+            code.append(apply(binaryOp.getLeftOperand()));
+            code.append(apply(binaryOp.getRightOperand()));
+            code.append("idiv").append(NL);
+
+        } else if (opTypeName.equals("AND") || opTypeName.equals("ANDB")) {
+            // load values on the left and on the right
+            code.append(apply(binaryOp.getLeftOperand()));
+            code.append(apply(binaryOp.getRightOperand()));
+            code.append("iand").append(NL);
+
+        } else if (opTypeName.equals("LTH") || opTypeName.equals("GTH")
+                || opTypeName.equals("LTE")
+                || opTypeName.equals("GTE")
+                || opTypeName.equals("EQ")
+                || opTypeName.equals("NEQ")) {
+            var left = binaryOp.getLeftOperand();
+            var right = binaryOp.getRightOperand();
+
+            var zeroOnLeft = isZeroLiteral(left);
+            var zeroOnRight = isZeroLiteral(right);
+
+            if (zeroOnLeft || zeroOnRight) {
+                var nonZeroOperand = zeroOnLeft ? right : left;
+                var branchInstruction = getZeroComparisonInstruction(opTypeName, zeroOnLeft);
+
+                code.append(apply(nonZeroOperand));
+                code.append(generateBooleanResultFromBranch(branchInstruction));
+
+
+        }  else {
+                code.append(apply(left));
+                code.append(apply(right));
+
+                var branchInstruction = switch (opTypeName) {
+                    case "LTH" -> "if_icmplt";
+                    case "GTH" -> "if_icmpgt";
+                    case "LTE" -> "if_icmple";
+                    case "GTE" -> "if_icmpge";
+                    case "EQ" -> "if_icmpeq";
+                    case "NEQ" -> "if_icmpne";
+                    default -> throw new NotImplementedException(opType);
+                };
+
+                code.append(generateBooleanResultFromBranch(branchInstruction));
+            }
 
     }else {
             throw new NotImplementedException(opType);
