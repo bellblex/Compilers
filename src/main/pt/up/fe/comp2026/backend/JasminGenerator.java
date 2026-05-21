@@ -60,6 +60,7 @@ public class JasminGenerator {
         generators.put(Operand.class, this::generateOperand);
         generators.put(BinaryOpInstruction.class, this::generateBinaryOp);
         generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
+        generators.put(GetFieldInstruction.class, this::generateGetField);
         generators.put(SingleOpCondInstruction.class, this::generateSingleOpCond);
         generators.put(OpCondInstruction.class, this::generateOpCond);
         generators.put(GotoInstruction.class, this::generateGoto);
@@ -108,6 +109,22 @@ public class JasminGenerator {
         var fullSuperClass =  "java/lang/Object";
 
         code.append(".super ").append(fullSuperClass).append(NL);
+
+        for (var field : classUnit.getFields()) {
+            var fieldName = field.getFieldName();
+            var fieldType = types.getTypeDescriptor(field.getFieldType());
+
+            // make fields public for tests
+            code.append(".field public ")
+                    .append(fieldName)
+                    .append(" ")
+                    .append(fieldType)
+                    .append(NL);
+        }
+
+        if (!classUnit.getFields().isEmpty()) {
+            code.append(NL);
+        }
 
         // generate a single constructor method
         var defaultConstructor = """
@@ -234,6 +251,30 @@ public class JasminGenerator {
         var reg = currentMethod.getVarTable().get(operand.getName());
 
         return types.getLoad(reg) + NL;
+    }
+
+    private String generateGetField(GetFieldInstruction getField) {
+        var code = new StringBuilder();
+
+        code.append(apply(getField.getObject()));
+
+        var fieldOperand = (Operand) getField.getField();
+        var fieldName = fieldOperand.getName();
+        var fieldDescriptor = types.getTypeDescriptor(fieldOperand.getType());
+
+        var owner = ollirResult.getOllirClass()
+                .getClassFullyQualifiedName()
+                .replace('.', '/');
+
+        code.append("getfield ")
+                .append(owner)
+                .append("/")
+                .append(fieldName)
+                .append(" ")
+                .append(fieldDescriptor)
+                .append(NL);
+
+        return code.toString();
     }
 
     private String generateUnaryOp(UnaryOpInstruction unaryOp) {
