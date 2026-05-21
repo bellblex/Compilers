@@ -186,17 +186,34 @@ public class JasminGenerator {
 
 
         var bodyCode = new StringBuilder();
-        for (var inst : method.getInstructions()) {
+        var instructions = method.getInstructions();
+
+        for (int i = 0; i < instructions.size(); i++) {
+            var inst = instructions.get(i);
 
             for (var label : method.getLabels(inst)) {
                 bodyCode.append(label).append(":").append(NL);
             }
-            var instCode = StringLines.getLines(apply(inst)).stream()
-                    .collect(Collectors.joining(NL + TAB, TAB, NL));
 
-            bodyCode.append(instCode);
-        }
+            if (i + 1 < instructions.size()) {
+                var nextInst = instructions.get(i + 1);
+                if (method.getLabels(nextInst).isEmpty()) {
+                    var tempIinc = tryGenerateTempIinc(inst, nextInst);
 
+                    if (tempIinc.isPresent()) {
+                        var instCode = StringLines.getLines(tempIinc.get()).stream()
+                                .collect(Collectors.joining(NL + TAB, TAB, NL));
+
+                        bodyCode.append(instCode);
+                        i++;
+                        continue;
+                    }
+                }}
+                    var instCode = StringLines.getLines(apply(inst)).stream()
+                            .collect(Collectors.joining(NL + TAB, TAB, NL));
+
+                    bodyCode.append(instCode);
+                }
         // Add limits
         code.append(TAB).append(".limit stack 99").append(NL);
         code.append(TAB).append(".limit locals 99").append(NL);
@@ -209,6 +226,35 @@ public class JasminGenerator {
         currentMethod = null;
         //System.out.println("ENDING METHOD " + method.getMethodName());
         return code.toString();
+    }
+
+
+    private Optional<String> tryGenerateTempIinc(Instruction firstInst, Instruction secondInst) {
+        if (!(firstInst instanceof AssignInstruction firstAssign)
+                || !(secondInst instanceof AssignInstruction secondAssign)) {
+            return Optional.empty();
+        }
+
+        if (!(firstAssign.getDest() instanceof Operand tempOperand)
+                || !(secondAssign.getDest() instanceof Operand targetOperand)) {
+            return Optional.empty();
+        }
+
+        if (!(secondAssign.getRhs() instanceof SingleOpInstruction singleOp)
+                || !(singleOp.getSingleOperand() instanceof Operand usedTemp)) {
+            return Optional.empty();
+        }
+
+        // pattern:
+        // tmp := x + c;
+        // x := tmp;
+        if (!usedTemp.getName().equals(tempOperand.getName())) {
+            return Optional.empty();
+        }
+
+        var targetReg = currentMethod.getVarTable().get(targetOperand.getName());
+
+        return tryGenerateIinc(targetOperand, targetReg, firstAssign.getRhs());
     }
 
     private String generateAssign(AssignInstruction assign) {
