@@ -3,6 +3,7 @@ package pt.up.fe.comp2026.backend;
 import org.specs.comp.ollir.*;
 import org.specs.comp.ollir.inst.*;
 import org.specs.comp.ollir.tree.TreeNode;
+import org.specs.comp.ollir.type.*;
 import pt.up.fe.comp.jmm.ollir.OllirResult;
 import pt.up.fe.comp.jmm.report.Report;
 import pt.up.fe.comp2026.optimization.ollir.OptUtils;
@@ -66,6 +67,7 @@ public class JasminGenerator {
         generators.put(PutFieldInstruction.class, this::generatePutField);
         generators.put(CallInstruction.class, this::generateCallDefault);
         generators.put(NewInstruction.class, this::generateNewInstruction);
+        generators.put(ArrayLengthInstruction.class, this::generateArrayLength);
         generators.put(InvokeVirtualInstruction.class, this::generateInvokeVirtual);
         generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
         generators.put(InvokeSpecialInstruction.class, this::generateInvokeSpecial);
@@ -638,25 +640,66 @@ public class JasminGenerator {
 
     private String generateNewInstruction(NewInstruction newInst) {
         var code = new StringBuilder();
-        var args = newInst.getArguments();
 
-        if (!args.isEmpty() && args.get(0) instanceof LiteralElement lit && "array".equals(lit.getLiteral())) {
-            if (args.size() >= 2) {
-                code.append(apply(args.get(1)));
+        // Array creation: new(array, size) — the caller operand has name "array"
+        if (newInst.getCaller() instanceof Operand callerOp && callerOp.getName().equals("array")) {
+            var args = newInst.getArguments();
+            if (!args.isEmpty()) {
+                code.append(apply(args.get(0)));
+            }
+            // Determine element type for newarray/anewarray
+            var returnType = newInst.getReturnType();
+            if (returnType instanceof ArrayType arrayType
+                    && arrayType.getElementType() instanceof BuiltinType bt
+                    && bt.getKind() == BuiltinKind.INT32) {
                 code.append("newarray int").append(NL);
+            } else if (returnType instanceof ArrayType arrayType
+                    && arrayType.getElementType() instanceof BuiltinType bt
+                    && bt.getKind() == BuiltinKind.BOOLEAN) {
+                code.append("newarray boolean").append(NL);
+            } else {
+                // Object arrays
+                var elemDesc = (returnType instanceof ArrayType at)
+                        ? types.getTypeDescriptor(at.getElementType())
+                        : "Ljava/lang/Object;";
+                // strip L...;  to get plain class name for anewarray
+                if (elemDesc.startsWith("L") && elemDesc.endsWith(";")) {
+                    elemDesc = elemDesc.substring(1, elemDesc.length() - 1);
+                }
+                code.append("anewarray ").append(elemDesc).append(NL);
             }
         } else {
-            String className = "Object";
-            try {
-                var returnTypeStr = newInst.getReturnType().toString();
-                if (returnTypeStr != null && !returnTypeStr.isEmpty()) {
-                    className = returnTypeStr.replaceAll("<.*>", "").trim();
-                }
-            } catch (Exception e) {
-            }
+            // Object instantiation: new(ClassName)
+            String className = resolveCallerClassName(newInst.getCaller());
             code.append("new ").append(className).append(NL);
             code.append("dup").append(NL);
         }
+        return code.toString();
+    }
+
+    /**
+     * Extracts the fully-qualified Jasmin class name from the type of a caller element.
+     * OLLIR types look like "OBJECTREF(ClassName)", "THIS(ClassName)", etc.
+     */
+    private String resolveCallerClassName(Element caller) {
+        var typeStr = caller.getType().toString();
+        var parenStart = typeStr.indexOf('(');
+        var parenEnd = typeStr.lastIndexOf(')');
+        if (parenStart >= 0 && parenEnd > parenStart) {
+            var name = typeStr.substring(parenStart + 1, parenEnd);
+            return types.getClassFullName(name);
+        }
+        // Fallback: try using the operand name if it's an Operand
+        if (caller instanceof Operand op) {
+            return types.getClassFullName(op.getName());
+        }
+        return "java/lang/Object";
+    }
+
+    private String generateArrayLength(ArrayLengthInstruction inst) {
+        var code = new StringBuilder();
+        code.append(apply(inst.getCaller()));
+        code.append("arraylength").append(NL);
         return code.toString();
     }
 
@@ -737,15 +780,7 @@ public class JasminGenerator {
             methodName = lit.getLiteral();
         }
 
-        String callerClassName = "Object";
-        try {
-            var callerTypeStr = invokeVirtual.getCaller().getType().toString();
-            if (callerTypeStr != null && !callerTypeStr.isEmpty()) {
-                callerClassName = callerTypeStr.replaceAll("<.*>", "").trim();
-            }
-        } catch (Exception e) {
-            // fallback
-        }
+        String callerClassName = resolveCallerClassName(invokeVirtual.getCaller());
 
         code.append("invokevirtual ").append(callerClassName).append("/").append(methodName).append("(");
 
@@ -803,15 +838,7 @@ public class JasminGenerator {
             methodName = lit.getLiteral();
         }
 
-        String callerClassName = "Object";
-        try {
-            var callerTypeStr = invokeSpecial.getCaller().getType().toString();
-            if (callerTypeStr != null && !callerTypeStr.isEmpty()) {
-                callerClassName = callerTypeStr.replaceAll("<.*>", "").trim();
-            }
-        } catch (Exception e) {
-            // fallback
-        }
+        String callerClassName = resolveCallerClassName(invokeSpecial.getCaller());
 
         code.append("invokespecial ").append(callerClassName).append("/").append(methodName).append("(");
 

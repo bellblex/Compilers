@@ -82,6 +82,10 @@ public class JasminUtils {
             };
         }
 
+        if (type instanceof ArrayType arrayType) {
+            return "[" + getTypeDescriptor(arrayType.getElementType());
+        }
+
         var typeString = type.toString();
 
         if (typeString.startsWith("OBJECTREF(") && typeString.endsWith(")")) {
