@@ -59,10 +59,16 @@ public class JasminGenerator {
         generators.put(SingleOpInstruction.class, this::generateSingleOp);
         generators.put(LiteralElement.class, this::generateLiteral);
         generators.put(Operand.class, this::generateOperand);
+        generators.put(ArrayOperand.class, this::generateArrayOperand);
         generators.put(BinaryOpInstruction.class, this::generateBinaryOp);
         generators.put(UnaryOpInstruction.class, this::generateUnaryOp);
         generators.put(GetFieldInstruction.class, this::generateGetField);
         generators.put(PutFieldInstruction.class, this::generatePutField);
+        generators.put(CallInstruction.class, this::generateCallDefault);
+        generators.put(NewInstruction.class, this::generateNewInstruction);
+        generators.put(InvokeVirtualInstruction.class, this::generateInvokeVirtual);
+        generators.put(InvokeStaticInstruction.class, this::generateInvokeStatic);
+        generators.put(InvokeSpecialInstruction.class, this::generateInvokeSpecial);
         generators.put(SingleOpCondInstruction.class, this::generateSingleOpCond);
         generators.put(OpCondInstruction.class, this::generateOpCond);
         generators.put(GotoInstruction.class, this::generateGoto);
@@ -266,6 +272,12 @@ public class JasminGenerator {
             // store value in the stack in destination
             var lhs = assign.getDest();
 
+            // Handle array store: array[index] = value
+            if (lhs instanceof ArrayOperand arrayOperand) {
+                return generateArrayStore(arrayOperand, assign.getRhs());
+            }
+
+            // Handle regular variable store
             // Assume Operand
             var operand = (Operand) lhs;
             // get register
@@ -613,24 +625,45 @@ public class JasminGenerator {
         return code.toString();
     }
 
+    private String generateCallDefault(CallInstruction callInst) {
+        return "";
+    }
+
     private String generateOpCond(OpCondInstruction condInst) {
-
         var code = new StringBuilder();
-
         code.append(apply(condInst.getCondition()));
         code.append("ifne ").append(condInst.getLabel()).append(NL);
-
         return code.toString();
     }
 
+    private String generateNewInstruction(NewInstruction newInst) {
+        var code = new StringBuilder();
+        var args = newInst.getArguments();
+
+        if (!args.isEmpty() && args.get(0) instanceof LiteralElement lit && "array".equals(lit.getLiteral())) {
+            if (args.size() >= 2) {
+                code.append(apply(args.get(1)));
+                code.append("newarray int").append(NL);
+            }
+        } else {
+            String className = "Object";
+            try {
+                var returnTypeStr = newInst.getReturnType().toString();
+                if (returnTypeStr != null && !returnTypeStr.isEmpty()) {
+                    className = returnTypeStr.replaceAll("<.*>", "").trim();
+                }
+            } catch (Exception e) {
+            }
+            code.append("new ").append(className).append(NL);
+            code.append("dup").append(NL);
+        }
+        return code.toString();
+    }
 
     private String generateSingleOpCond(SingleOpCondInstruction condInst) {
-
         var code = new StringBuilder();
-
         code.append(apply(condInst.getCondition()));
         code.append("ifne ").append(condInst.getLabel()).append(NL);
-
         return code.toString();
     }
 
@@ -645,7 +678,6 @@ public class JasminGenerator {
 
         var typePrefix = types.getTypePrefix(returnType);
 
-        // Load operand into the stack, if present
         returnInst.getOperand().ifPresent(op -> code.append(apply(op)));
 
         code.append(typePrefix).append("return").append(NL);
@@ -653,4 +685,144 @@ public class JasminGenerator {
         return code.toString();
     }
 
+    private String generateArrayStore(ArrayOperand arrayOperand, Instruction valueInstr) {
+        var code = new StringBuilder();
+
+        String arrayName = arrayOperand.getName();
+        var reg = currentMethod.getVarTable().get(arrayName);
+
+        code.append(types.getLoad(reg)).append(NL);
+
+        for (var indexOp : arrayOperand.getIndexOperands()) {
+            code.append(apply(indexOp));
+        }
+
+        code.append(apply(valueInstr));
+        code.append("iastore").append(NL);
+
+        return code.toString();
+    }
+
+    private String generateArrayOperand(ArrayOperand arrayOperand) {
+        var code = new StringBuilder();
+
+        String arrayName = arrayOperand.getName();
+        var reg = currentMethod.getVarTable().get(arrayName);
+
+        code.append(types.getLoad(reg)).append(NL);
+
+        for (var indexOp : arrayOperand.getIndexOperands()) {
+            code.append(apply(indexOp));
+        }
+
+        code.append("iaload").append(NL);
+
+        return code.toString();
+    }
+
+
+
+    private String generateInvokeVirtual(InvokeVirtualInstruction invokeVirtual) {
+        var code = new StringBuilder();
+
+        code.append(apply(invokeVirtual.getCaller()));
+
+        for (var arg : invokeVirtual.getArguments()) {
+            code.append(apply(arg));
+        }
+
+        Element methodNameElem = invokeVirtual.getMethodName();
+        String methodName = "method";
+        if (methodNameElem instanceof LiteralElement lit) {
+            methodName = lit.getLiteral();
+        }
+
+        String callerClassName = "Object";
+        try {
+            var callerTypeStr = invokeVirtual.getCaller().getType().toString();
+            if (callerTypeStr != null && !callerTypeStr.isEmpty()) {
+                callerClassName = callerTypeStr.replaceAll("<.*>", "").trim();
+            }
+        } catch (Exception e) {
+            // fallback
+        }
+
+        code.append("invokevirtual ").append(callerClassName).append("/").append(methodName).append("(");
+
+        for (var arg : invokeVirtual.getArguments()) {
+            code.append(types.getTypeDescriptor(arg.getType()));
+        }
+
+        code.append(")").append(types.getTypeDescriptor(invokeVirtual.getReturnType())).append(NL);
+
+        return code.toString();
+    }
+
+    private String generateInvokeStatic(InvokeStaticInstruction invokeStatic) {
+        var code = new StringBuilder();
+
+        for (var arg : invokeStatic.getArguments()) {
+            code.append(apply(arg));
+        }
+
+        Element methodNameElem = invokeStatic.getMethodName();
+        String methodName = "method";
+        if (methodNameElem instanceof LiteralElement lit) {
+            methodName = lit.getLiteral();
+        }
+
+        String className = "Object";
+        var operands = invokeStatic.getOperands();
+        if (!operands.isEmpty() && operands.get(0) instanceof Operand op) {
+            className = op.getName();
+        }
+
+        code.append("invokestatic ").append(className).append("/").append(methodName).append("(");
+
+        for (var arg : invokeStatic.getArguments()) {
+            code.append(types.getTypeDescriptor(arg.getType()));
+        }
+
+        code.append(")").append(types.getTypeDescriptor(invokeStatic.getReturnType())).append(NL);
+
+        return code.toString();
+    }
+
+    private String generateInvokeSpecial(InvokeSpecialInstruction invokeSpecial) {
+        var code = new StringBuilder();
+
+        code.append(apply(invokeSpecial.getCaller()));
+
+        for (var arg : invokeSpecial.getArguments()) {
+            code.append(apply(arg));
+        }
+
+        Element methodNameElem = invokeSpecial.getMethodName();
+        String methodName = "<init>";
+        if (methodNameElem instanceof LiteralElement lit) {
+            methodName = lit.getLiteral();
+        }
+
+        String callerClassName = "Object";
+        try {
+            var callerTypeStr = invokeSpecial.getCaller().getType().toString();
+            if (callerTypeStr != null && !callerTypeStr.isEmpty()) {
+                callerClassName = callerTypeStr.replaceAll("<.*>", "").trim();
+            }
+        } catch (Exception e) {
+            // fallback
+        }
+
+        code.append("invokespecial ").append(callerClassName).append("/").append(methodName).append("(");
+
+        for (var arg : invokeSpecial.getArguments()) {
+            code.append(types.getTypeDescriptor(arg.getType()));
+        }
+
+        code.append(")").append(types.getTypeDescriptor(invokeSpecial.getReturnType())).append(NL);
+
+        return code.toString();
+    }
+
 }
+
