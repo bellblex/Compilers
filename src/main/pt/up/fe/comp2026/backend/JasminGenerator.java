@@ -777,7 +777,7 @@ public class JasminGenerator {
         Element methodNameElem = invokeVirtual.getMethodName();
         String methodName = "method";
         if (methodNameElem instanceof LiteralElement lit) {
-            methodName = lit.getLiteral();
+            methodName = cleanMethodName(lit.getLiteral());
         }
 
         String callerClassName = resolveCallerClassName(invokeVirtual.getCaller());
@@ -793,6 +793,14 @@ public class JasminGenerator {
         return code.toString();
     }
 
+    private String cleanMethodName(String methodName) {
+        if (methodName.startsWith("\"") && methodName.endsWith("\"") && methodName.length() >= 2) {
+            return methodName.substring(1, methodName.length() - 1);
+        }
+
+        return methodName;
+    }
+
     private String generateInvokeStatic(InvokeStaticInstruction invokeStatic) {
         var code = new StringBuilder();
 
@@ -803,13 +811,13 @@ public class JasminGenerator {
         Element methodNameElem = invokeStatic.getMethodName();
         String methodName = "method";
         if (methodNameElem instanceof LiteralElement lit) {
-            methodName = lit.getLiteral();
+            methodName = cleanMethodName(lit.getLiteral());
         }
 
         String className = "Object";
         var operands = invokeStatic.getOperands();
         if (!operands.isEmpty() && operands.get(0) instanceof Operand op) {
-            className = op.getName();
+            className = types.getClassFullName(op.getName());
         }
 
         code.append("invokestatic ").append(className).append("/").append(methodName).append("(");
@@ -835,7 +843,7 @@ public class JasminGenerator {
         Element methodNameElem = invokeSpecial.getMethodName();
         String methodName = "<init>";
         if (methodNameElem instanceof LiteralElement lit) {
-            methodName = lit.getLiteral();
+            methodName = cleanMethodName(lit.getLiteral());
         }
 
         String callerClassName = resolveCallerClassName(invokeSpecial.getCaller());
@@ -852,4 +860,3 @@ public class JasminGenerator {
     }
 
 }
-

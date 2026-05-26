@@ -47,10 +47,18 @@ public class JasminUtils {
 
 
     public String getClassFullName(String className) {
+        if (className != null && className.startsWith("\"") && className.endsWith("\"") && className.length() >= 2) {
+            className = className.substring(1, className.length() - 1);
+        }
+
         if (className == null || className.isBlank()
                 || className.equals("Object")
                 || className.equals("java.lang.Object")) {
             return "java/lang/Object";
+        }
+
+        if (className.equals("String") || className.equals("java.lang.String")) {
+            return "java/lang/String";
         }
 
         if (className.contains(".")) {
@@ -90,12 +98,7 @@ public class JasminUtils {
 
         if (typeString.startsWith("OBJECTREF(") && typeString.endsWith(")")) {
             var className = typeString.substring("OBJECTREF(".length(), typeString.length() - 1);
-
-            if (className.equals("String")) {
-                return "Ljava/lang/String;";
-            }
-            var resolvedClassName = fullClassnames.getOrDefault(className, className);
-            return "L" + resolvedClassName + ";";
+            return "L" + getClassFullName(className) + ";";
         }
 
         throw new RuntimeException("Not implemented for element type '" + type + "'");

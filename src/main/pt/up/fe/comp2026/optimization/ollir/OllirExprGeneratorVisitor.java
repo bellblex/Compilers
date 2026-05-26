@@ -2,13 +2,16 @@ package pt.up.fe.comp2026.optimization.ollir;
 
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
+import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmClassType;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.ast.AccessType;
 import pt.up.fe.comp2026.ast.AstUtils;
 import pt.up.fe.comp2026.ast.TypeUtils;
+import pt.up.fe.comp2026.symboltable.JmmSymbolTable;
 
 import java.util.List;
+import java.util.Optional;
 
 import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 
@@ -20,9 +23,11 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
     private static final String SPACE = " ";
     private static final String END_STMT = ";\n";
 
+    private final JmmSymbolTable table;
     private final TypeUtils types;
     private final OptUtils ollirTypes;
     public OllirExprGeneratorVisitor(SymbolTable table, OptUtils ollirTypes) {
+        this.table = (JmmSymbolTable) table;
         this.types = new TypeUtils(table);
         this.ollirTypes = ollirTypes;
     }
@@ -116,13 +121,36 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
 
         String methodName = ollirTypes.sanitizeId(AstUtils.getCallMethodName(node));
         List<JmmNode> args = AstUtils.getCallArgs(node);
+        var expectedParamTypes = getImportedCallParamTypes(node, explicitTarget, AstUtils.getCallMethodName(node), args);
 
         StringBuilder argsCode = new StringBuilder();
-        for (var arg : args) {
+        for (int i = 0; i < args.size(); i++) {
+            var arg = args.get(i);
             var argResult = visit(arg);
             computation.append(argResult.getComputation());
+
+            var argCode = argResult.getCode();
+            if (expectedParamTypes.isPresent() && i < expectedParamTypes.get().size()) {
+                var argType = types.safeGetExprType(arg);
+                var expectedType = expectedParamTypes.get().get(i);
+
+                if (shouldAdaptCallArgument(argType, expectedType)) {
+                    var expectedOllirType = ollirTypes.toOllirType(expectedType);
+                    var temp = ollirTypes.nextTemp("temp_arg__") + expectedOllirType;
+
+                    computation.append(temp)
+                            .append(SPACE)
+                            .append(ollirTypes.assignOp(expectedType))
+                            .append(SPACE)
+                            .append(argCode)
+                            .append(END_STMT);
+
+                    argCode = temp;
+                }
+            }
+
             if (!argsCode.isEmpty()) argsCode.append(", ");
-            argsCode.append(argResult.getCode());
+            argsCode.append(argCode);
         }
 
         JmmType returnType = types.safeGetExprType(node);
@@ -161,6 +189,71 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
                 .append(END_STMT);
 
         return new OllirExprResult(temp, computation.toString());
+    }
+
+    private Optional<List<JmmType>> getImportedCallParamTypes(JmmNode node, boolean explicitTarget,
+                                                             String methodName, List<JmmNode> args) {
+        if (!explicitTarget) {
+            return Optional.empty();
+        }
+
+        var targetNode = AstUtils.getMethodCallTarget(node);
+        var targetType = types.safeGetExprType(targetNode);
+
+        if (!(targetType instanceof JmmClassType classType)) {
+            return Optional.empty();
+        }
+
+        var targetClass = classType.name();
+        if (targetClass.equals(types.getCurrentClassSimpleName())) {
+            return Optional.empty();
+        }
+
+        var importedTable = table.getImportedSymbolTable(targetClass);
+        if (importedTable.isEmpty()) {
+            return Optional.empty();
+        }
+
+        for (var method : importedTable.get().getMethods(methodName)) {
+            var params = method.parameters();
+            if (params.size() != args.size()) {
+                continue;
+            }
+
+            boolean compatible = true;
+            for (int i = 0; i < args.size(); i++) {
+                var argType = types.safeGetExprType(args.get(i));
+                var paramType = params.get(i).type();
+
+                if (argType == null
+                        || (!types.isAssignable(paramType, argType)
+                        && !types.isImportedArgumentCompatible(argType, paramType))) {
+                    compatible = false;
+                    break;
+                }
+            }
+
+            if (compatible) {
+                return Optional.of(params.stream()
+                        .map(param -> param.type())
+                        .toList());
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    private boolean shouldAdaptCallArgument(JmmType argType, JmmType expectedType) {
+        if (!(argType instanceof JmmClassType) || !(expectedType instanceof JmmClassType)) {
+            return false;
+        }
+
+        if (ollirTypes.toOllirType(argType).equals(ollirTypes.toOllirType(expectedType))) {
+            return false;
+        }
+
+        return types.isAssignable(expectedType, argType)
+                || types.isImportedArgumentCompatible(argType, expectedType);
     }
 
     private boolean isStaticCallTarget(JmmNode targetNode) {
@@ -790,6 +883,3 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
         return new OllirExprResult(code);
     }
 }
-
-
-
