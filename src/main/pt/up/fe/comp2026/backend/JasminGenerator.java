@@ -121,7 +121,7 @@ public class JasminGenerator {
         code.append(".super ").append(fullSuperClass).append(NL);
 
         for (var field : classUnit.getFields()) {
-            var fieldName = field.getFieldName();
+            var fieldName = cleanFieldName(field.getFieldName());
             var fieldType = types.getTypeDescriptor(field.getFieldType());
 
             // make fields public for tests
@@ -439,7 +439,7 @@ public class JasminGenerator {
         code.append(apply(getField.getObject()));
 
         var fieldOperand = (Operand) getField.getField();
-        var fieldName = fieldOperand.getName();
+        var fieldName = cleanFieldName(fieldOperand.getName());
         var fieldDescriptor = types.getTypeDescriptor(fieldOperand.getType());
 
         var owner = ollirResult.getOllirClass()
@@ -464,7 +464,7 @@ public class JasminGenerator {
         code.append(apply(putField.getValue()));
 
         var fieldOperand = (Operand) putField.getField();
-        var fieldName = fieldOperand.getName();
+        var fieldName = cleanFieldName(fieldOperand.getName());
         var fieldDescriptor = types.getTypeDescriptor(fieldOperand.getType());
 
         var owner = ollirResult.getOllirClass()
@@ -799,6 +799,14 @@ public class JasminGenerator {
         }
 
         return methodName;
+    }
+
+    private String cleanFieldName(String fieldName) {
+        if (fieldName.equals("field")) {
+            return "\\u0066ield";
+        }
+
+        return fieldName;
     }
 
     private String generateInvokeStatic(InvokeStaticInstruction invokeStatic) {
