@@ -206,6 +206,17 @@ public class JasminGenerator {
             if (i + 1 < instructions.size()) {
                 var nextInst = instructions.get(i + 1);
                 if (method.getLabels(nextInst).isEmpty()) {
+                    var tempStoreUpdate = tryGenerateTempStoreUpdate(inst, nextInst);
+
+                    if (tempStoreUpdate.isPresent()) {
+                        var instCode = StringLines.getLines(tempStoreUpdate.get()).stream()
+                                .collect(Collectors.joining(NL + TAB, TAB, NL));
+
+                        bodyCode.append(instCode);
+                        i++;
+                        continue;
+                    }
+
                     var tempIinc = tryGenerateTempIinc(inst, nextInst);
 
                     if (tempIinc.isPresent()) {
@@ -263,6 +274,146 @@ public class JasminGenerator {
         var targetReg = currentMethod.getVarTable().get(targetOperand.getName());
 
         return tryGenerateIinc(targetOperand, targetReg, firstAssign.getRhs());
+    }
+
+    private Optional<String> tryGenerateTempStoreUpdate(Instruction firstInst, Instruction secondInst) {
+        if (!(firstInst instanceof AssignInstruction firstAssign)
+                || !(secondInst instanceof AssignInstruction secondAssign)) {
+            return Optional.empty();
+        }
+
+        if (!(firstAssign.getDest() instanceof Operand tempOperand)
+                || !(secondAssign.getDest() instanceof Operand secondDest)) {
+            return Optional.empty();
+        }
+
+        if (!tempOperand.getName().equals(secondDest.getName())) {
+            return Optional.empty();
+        }
+
+        if (!(secondAssign.getRhs() instanceof BinaryOpInstruction binaryOp)) {
+            return Optional.empty();
+        }
+
+        var opType = binaryOp.getOperation().getOpType().name();
+        if (!opType.equals("ADD") && !opType.equals("SUB")) {
+            return Optional.empty();
+        }
+
+        var increment = getIincIncrement(tempOperand, binaryOp, opType);
+        if (increment.isEmpty()) {
+            return Optional.empty();
+        }
+
+        var rhs = firstAssign.getRhs();
+
+        if (rhs instanceof SingleOpInstruction singleOp
+                && singleOp.getSingleOperand() instanceof ArrayOperand arrayOperand) {
+            return Optional.of(generateArrayTempStoreUpdate(arrayOperand, increment.get()));
+        }
+
+        if (rhs instanceof GetFieldInstruction getField) {
+            return Optional.of(generateFieldTempStoreUpdate(getField, increment.get()));
+        }
+
+        return Optional.empty();
+    }
+
+    private String generateArrayTempStoreUpdate(ArrayOperand arrayOperand, int increment) {
+        var code = new StringBuilder();
+
+        var reg = currentMethod.getVarTable().get(arrayOperand.getName());
+
+        // store target  array reference + index
+        code.append(types.getLoad(reg)).append(NL);
+        for (var indexOp : arrayOperand.getIndexOperands()) {
+            code.append(apply(indexOp));
+        }
+
+        // current value - array reference + index + iaload
+        code.append(types.getLoad(reg)).append(NL);
+        for (var indexOp : arrayOperand.getIndexOperands()) {
+            code.append(apply(indexOp));
+        }
+        code.append("iaload").append(NL);
+
+        appendIncrementExpression(code, increment);
+
+        code.append("iastore").append(NL);
+
+        return code.toString();
+    }
+
+    private String generateFieldTempStoreUpdate(GetFieldInstruction getField, int increment) {
+        var code = new StringBuilder();
+
+        var fieldOperand = (Operand) getField.getField();
+        var fieldName = fieldOperand.getName();
+        var fieldDescriptor = types.getTypeDescriptor(fieldOperand.getType());
+
+        var owner = ollirResult.getOllirClass()
+                .getClassFullyQualifiedName()
+                .replace('.', '/');
+
+        // store target object
+        code.append(apply(getField.getObject()));
+
+        // current value
+        code.append(apply(getField.getObject()));
+        code.append("getfield ")
+                .append(owner)
+                .append("/")
+                .append(fieldName)
+                .append(" ")
+                .append(fieldDescriptor)
+                .append(NL);
+
+        appendIncrementExpression(code, increment);
+
+        code.append("putfield ")
+                .append(owner)
+                .append("/")
+                .append(fieldName)
+                .append(" ")
+                .append(fieldDescriptor)
+                .append(NL);
+
+        return code.toString();
+    }
+
+    private void appendIncrementExpression(StringBuilder code, int increment) {
+        if (increment >= 0) {
+            code.append(generateIntegerConstant(increment));
+            code.append("iadd").append(NL);
+        } else {
+            code.append(generateIntegerConstant(-increment));
+            code.append("isub").append(NL);
+        }
+    }
+
+    private String generateIntegerConstant(int value) {
+        if (value >= -1 && value <= 5) {
+            return switch (value) {
+                case -1 -> "iconst_m1" + NL;
+                case 0 -> "iconst_0" + NL;
+                case 1 -> "iconst_1" + NL;
+                case 2 -> "iconst_2" + NL;
+                case 3 -> "iconst_3" + NL;
+                case 4 -> "iconst_4" + NL;
+                case 5 -> "iconst_5" + NL;
+                default -> throw new RuntimeException("Unexpected iconst value: " + value);
+            };
+        }
+
+        if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
+            return "bipush " + value + NL;
+        }
+
+        if (value >= Short.MIN_VALUE && value <= Short.MAX_VALUE) {
+            return "sipush " + value + NL;
+        }
+
+        return "ldc " + value + NL;
     }
 
     private String generateAssign(AssignInstruction assign) {
@@ -395,31 +546,7 @@ public class JasminGenerator {
         }
 
         try {
-            var value = Integer.parseInt(cleanLiteral);
-
-            if (value >= -1 && value <= 5) {
-                return switch (value) {
-                    case -1 -> "iconst_m1" + NL;
-                    case 0 -> "iconst_0" + NL;
-                    case 1 -> "iconst_1" + NL;
-                    case 2 -> "iconst_2" + NL;
-                    case 3 -> "iconst_3" + NL;
-                    case 4 -> "iconst_4" + NL;
-                    case 5 -> "iconst_5" + NL;
-                    default -> throw new RuntimeException("Unexpected iconst value: " + value);
-                };
-            }
-
-            if (value >= Byte.MIN_VALUE && value <= Byte.MAX_VALUE) {
-                return "bipush " + value + NL;
-            }
-
-            if (value >= Short.MIN_VALUE && value <= Short.MAX_VALUE) {
-                return "sipush " + value + NL;
-            }
-
-            return "ldc " + value + NL;
-
+            return generateIntegerConstant(Integer.parseInt(cleanLiteral));
         } catch (NumberFormatException e) {
             // non-integer literals continua ldc
             return "ldc " + literalValue + NL;
