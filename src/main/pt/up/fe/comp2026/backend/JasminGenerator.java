@@ -337,7 +337,7 @@ public class JasminGenerator {
         var right = binaryOp.getRightOperand();
 
         // i = i + c
-        if (isSameOperand(lhs, left) && right instanceof LiteralElement literal) {
+        if (opType.equals("ADD") && isSameOperand(lhs, left) && right instanceof LiteralElement literal) {
             return parseIntegerLiteral(literal);
         }
 
@@ -577,6 +577,11 @@ public class JasminGenerator {
             code.append(apply(binaryOp.getLeftOperand()));
             code.append(apply(binaryOp.getRightOperand()));
             code.append("idiv").append(NL);
+
+        } else if (opTypeName.equals("REM")){
+            code.append(apply(binaryOp.getLeftOperand()));
+            code.append(apply(binaryOp.getRightOperand()));
+            code.append("irem").append(NL);
 
         } else if (opTypeName.equals("AND") || opTypeName.equals("ANDB")) {
             // load values on the left and on the right
