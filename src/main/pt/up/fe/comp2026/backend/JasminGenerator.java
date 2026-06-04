@@ -163,6 +163,20 @@ public class JasminGenerator {
         return code.toString();
     }
 
+    private int calculateLimitLocals(Method method) {
+        var maxRegister = -1;
+
+        for (var descriptor : method.getVarTable().values()) {
+            var register = descriptor.getVirtualReg();
+
+            if (register > maxRegister) {
+                maxRegister = register;
+            }
+        }
+
+        return maxRegister + 1;
+    }
+
     private String generateMethod(Method method) {
         //System.out.println("STARTING METHOD " + method.getMethodName());
         // set method
@@ -225,7 +239,7 @@ public class JasminGenerator {
                 }
         // Add limits
         code.append(TAB).append(".limit stack 99").append(NL);
-        code.append(TAB).append(".limit locals 99").append(NL);
+        code.append(TAB).append(".limit locals ").append(calculateLimitLocals(method)).append(NL);
 
         code.append(bodyCode);
 
