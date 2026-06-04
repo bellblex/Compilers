@@ -40,7 +40,7 @@ public class MethodRegisterAllocator {
         }
 
         var firstLocalRegister = getFirstLocalRegister(method);
-        var availableLocalRegisters = registerLimit - firstLocalRegister + 1;
+        var availableLocalRegisters = registerLimit - firstLocalRegister;
 
         if (availableLocalRegisters <= 0) {
             throw new RuntimeException(
