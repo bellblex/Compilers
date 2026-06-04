@@ -379,54 +379,53 @@ public class TypeUtils {
     }
 
     private JmmType getMethodCallExprType(JmmNode call) {
-        var target = AstUtils.getMethodCallTarget(call);
-        var methodName = AstUtils.getCallMethodName(call);
-        var argNodes = AstUtils.getMethodCallArgs(call);
-
-        var targetType = getExprType(target);
-        var currentClass = getCurrentClassSimpleName();
-
-        if (targetType == null) {
-            return null;
-        }
-
-        JmmClassType classType = null;
-        if (targetType instanceof JmmClassType ct) {
-            classType = ct;
-        }
-
-        if (classType != null) {
-            var targetClass = classType.name();
-
-            if (targetClass.equals(currentClass) || targetClass.equals(getCurrentSuperSimpleName())) {
-                var resolved = resolveMethodInClassHierarchy(table, methodName, argNodes);
-                return resolved.map(MethodSymbol::returnType).orElse(null);
-            }
-
-            var importedTable = table.getImportedSymbolTable(targetClass);
-            if (importedTable.isPresent()) {
-                return resolveImportedMethodByArgs(importedTable.get().getMethods(methodName), argNodes)
-                        .map(MethodSymbol::returnType)
-                        .orElse(null);
-            }
-
-            return null;
-        }
-
-        var resolved = resolveMethodInClassHierarchy(table, methodName, argNodes);
-        if (resolved.isPresent()) {
-            return resolved.map(MethodSymbol::returnType).orElse(null);
-        }
-
-        return null;
+        return resolveMethodCall(call)
+                .map(MethodSymbol::returnType)
+                .orElse(null);
     }
 
     private JmmType getImplicitCallExprType(JmmNode call) {
+        return resolveMethodCall(call)
+                .map(MethodSymbol::returnType)
+                .orElse(null);
+    }
+
+    public Optional<MethodSymbol> resolveMethodCall(JmmNode call) {
         var methodName = AstUtils.getCallMethodName(call);
         var argNodes = AstUtils.getCallArgs(call);
 
-        var resolved = resolveMethodInClassHierarchy(table, methodName, argNodes);
-        return resolved.map(MethodSymbol::returnType).orElse(null);
+        if (IMPLICIT_CALL_EXPR.check(call)) {
+            return resolveMethodInClassHierarchy(table, methodName, argNodes);
+        }
+
+        if (!METHOD_CALL_EXPR.check(call)) {
+            return Optional.empty();
+        }
+
+        var target = AstUtils.getMethodCallTarget(call);
+        var targetType = safeGetExprType(target);
+        var currentClass = getCurrentClassSimpleName();
+
+        if (targetType == null) {
+            return Optional.empty();
+        }
+
+        if (!(targetType instanceof JmmClassType classType)) {
+            return resolveMethodInClassHierarchy(table, methodName, argNodes);
+        }
+
+        var targetClass = classType.name();
+
+        if (targetClass.equals(currentClass) || targetClass.equals(getCurrentSuperSimpleName())) {
+            return resolveMethodInClassHierarchy(table, methodName, argNodes);
+        }
+
+        var importedTable = table.getImportedSymbolTable(targetClass);
+        if (importedTable.isPresent()) {
+            return resolveImportedMethodByArgs(importedTable.get().getMethods(methodName), argNodes);
+        }
+
+        return Optional.empty();
     }
 
     private JmmType getMemberAccessExprType(JmmNode expr) {
@@ -529,6 +528,8 @@ public class TypeUtils {
     private boolean isImportedArgCompatible(JmmType from, JmmType to) {
         if (from.equals(to)) return true;
 
+        if (isAssignable(to, from)) return true;
+
         if (from instanceof JmmArrayType fromArray && to instanceof JmmArrayType toArray) {
             int fromDims = getArrayDimensions(fromArray);
             int toDims = getArrayDimensions(toArray);
@@ -594,5 +595,29 @@ public class TypeUtils {
             case "java.lang.byte" -> "byte";
             default -> name;
         };
+    }
+
+    public boolean isLocalOrParameter(JmmNode contextNode, String name) {
+        var method = getCurrentMethod(contextNode);
+
+        if (method.isEmpty()) {
+            return false;
+        }
+
+        var methodSymbol = method.get();
+
+        if (methodSymbol.localVariables().stream().anyMatch(local -> local.name().equals(name))) {
+            return true;
+        }
+
+        return methodSymbol.parameters().stream().anyMatch(param -> param.name().equals(name));
+    }
+
+    public boolean isFieldVariable(JmmNode contextNode, String name) {
+        if (table.getField(name).isEmpty()) {
+            return false;
+        }
+
+        return !isLocalOrParameter(contextNode, name);
     }
 }

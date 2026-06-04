@@ -1,7 +1,9 @@
 package pt.up.fe.comp2026.optimization.ollir;
 
+import pt.up.fe.comp.jmm.analysis.table.MethodSymbol;
 import pt.up.fe.comp.jmm.analysis.table.SymbolTable;
 import pt.up.fe.comp.jmm.analysis.table.type.JmmType;
+import pt.up.fe.comp.jmm.analysis.table.type.impls.JmmClassType;
 import pt.up.fe.comp.jmm.ast.AJmmVisitor;
 import pt.up.fe.comp.jmm.ast.JmmNode;
 import pt.up.fe.comp2026.ast.AccessType;
@@ -116,13 +118,18 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
 
         String methodName = ollirTypes.sanitizeId(AstUtils.getCallMethodName(node));
         List<JmmNode> args = AstUtils.getCallArgs(node);
+        var resolvedMethod = types.resolveMethodCall(node);
 
         StringBuilder argsCode = new StringBuilder();
-        for (var arg : args) {
+        for (int i = 0; i < args.size(); i++) {
+            var arg = args.get(i);
             var argResult = visit(arg);
             computation.append(argResult.getComputation());
+
+            var argCode = adaptArgumentIfNeeded(arg, argResult.getCode(), resolvedMethod.orElse(null), i, computation);
+
             if (!argsCode.isEmpty()) argsCode.append(", ");
-            argsCode.append(argResult.getCode());
+            argsCode.append(argCode);
         }
 
         JmmType returnType = types.safeGetExprType(node);
@@ -168,7 +175,7 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
             return false;
         }
 
-        if (targetNode.hasAttribute("isStaticRef") && Boolean.parseBoolean(targetNode.get("isStaticRef"))) {
+        if (targetNode.hasAttribute(AstUtils.STATIC_REF_ATTR) && Boolean.parseBoolean(targetNode.get(AstUtils.STATIC_REF_ATTR))) {
             return true;
         }
 
@@ -182,6 +189,55 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
 
         // invokestatic expects a class identifier as caller, not a typed operand.
         return safeName;
+    }
+
+    private String adaptArgumentIfNeeded(
+            JmmNode argNode,
+            String argCode,
+            MethodSymbol resolvedMethod,
+            int argIndex,
+            StringBuilder computation
+    ) {
+        if (resolvedMethod == null || argIndex >= resolvedMethod.parameters().size()) {
+            return argCode;
+        }
+
+        var expectedType = resolvedMethod.parameters().get(argIndex).type();
+        var actualType = types.safeGetExprType(argNode);
+
+        if (!shouldAdaptArgumentType(expectedType, actualType)) {
+            return argCode;
+        }
+
+        var expectedOllirType = ollirTypes.toOllirType(expectedType);
+        var tempArg = ollirTypes.nextTemp("temp_arg__") + expectedOllirType;
+
+        computation.append(tempArg)
+                .append(SPACE)
+                .append(ollirTypes.assignOp(expectedType))
+                .append(SPACE)
+                .append(argCode)
+                .append(END_STMT);
+
+        return tempArg;
+    }
+
+    private boolean shouldAdaptArgumentType(JmmType expectedType, JmmType actualType) {
+        if (expectedType == null || actualType == null) {
+            return false;
+        }
+
+        if (expectedType.equals(actualType)) {
+            return false;
+        }
+
+        if (!types.isAssignable(expectedType, actualType)
+                && !types.isImportedArgumentCompatible(actualType, expectedType)) {
+            return false;
+        }
+
+        return expectedType instanceof JmmClassType
+                && actualType instanceof JmmClassType;
     }
 
     private OllirExprResult visitNewObject(JmmNode node, Void unused) {

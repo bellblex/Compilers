@@ -14,6 +14,10 @@ public class TypeNodeUtils {
         return AstUtils.getTypeDimensions(typeNode);
     }
 
+    public static boolean isVoidTypeNode(JmmNode typeNode) {
+        return "void".equals(typeNode.get("name"));
+    }
+
     public static JmmType wrapArrayIfNeeded(JmmType baseType, int dims) {
         return dims > 0 ? new JmmArrayType(baseType, dims) : baseType;
     }
