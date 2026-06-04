@@ -45,27 +45,30 @@ public class JasminUtils {
         }
     }
 
-
     public String getClassFullName(String className) {
-        if (className != null && className.startsWith("\"") && className.endsWith("\"") && className.length() >= 2) {
-            className = className.substring(1, className.length() - 1);
-        }
-
-        if (className == null || className.isBlank()
-                || className.equals("Object")
-                || className.equals("java.lang.Object")) {
+        if (className == null || className.isBlank()) {
             return "java/lang/Object";
         }
 
-        if (className.equals("String") || className.equals("java.lang.String")) {
-            return "java/lang/String";
+        if (className.startsWith("\"") && className.endsWith("\"") && className.length() >= 2) {
+            className = className.substring(1, className.length() - 1);
         }
 
         if (className.contains(".")) {
             return className.replace('.', '/');
         }
 
-        return fullClassnames.getOrDefault(className, className);
+        var importedClass = fullClassnames.get(className);
+        if (importedClass != null) {
+            return importedClass;
+        }
+
+        return switch (className) {
+            case "Object" -> "java/lang/Object";
+            case "String" -> "java/lang/String";
+            case "Exception" -> "java/lang/Exception";
+            default -> className;
+        };
     }
 
     public String getTypePrefix(Type type) {
