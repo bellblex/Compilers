@@ -121,7 +121,7 @@ public class JasminGenerator {
         code.append(".super ").append(fullSuperClass).append(NL);
 
         for (var field : classUnit.getFields()) {
-            var fieldName = field.getFieldName();
+            var fieldName = cleanFieldName(field.getFieldName());
             var fieldType = types.getTypeDescriptor(field.getFieldType());
 
             // make fields public for tests
@@ -441,7 +441,7 @@ public class JasminGenerator {
         code.append(apply(getField.getObject()));
 
         var fieldOperand = (Operand) getField.getField();
-        var fieldName = fieldOperand.getName();
+        var fieldName = cleanFieldName(fieldOperand.getName());
         var fieldDescriptor = types.getTypeDescriptor(fieldOperand.getType());
 
         var owner = ollirResult.getOllirClass()
@@ -466,7 +466,7 @@ public class JasminGenerator {
         code.append(apply(putField.getValue()));
 
         var fieldOperand = (Operand) putField.getField();
-        var fieldName = fieldOperand.getName();
+        var fieldName = cleanFieldName(fieldOperand.getName());
         var fieldDescriptor = types.getTypeDescriptor(fieldOperand.getType());
 
         var owner = ollirResult.getOllirClass()
@@ -794,7 +794,7 @@ public class JasminGenerator {
         Element methodNameElem = invokeVirtual.getMethodName();
         String methodName = "method";
         if (methodNameElem instanceof LiteralElement lit) {
-            methodName = lit.getLiteral();
+            methodName = cleanMethodName(lit.getLiteral());
         }
 
         String callerClassName = resolveCallerClassName(invokeVirtual.getCaller());
@@ -810,6 +810,22 @@ public class JasminGenerator {
         return code.toString();
     }
 
+    private String cleanMethodName(String methodName) {
+        if (methodName.startsWith("\"") && methodName.endsWith("\"") && methodName.length() >= 2) {
+            return methodName.substring(1, methodName.length() - 1);
+        }
+
+        return methodName;
+    }
+
+    private String cleanFieldName(String fieldName) {
+        if (fieldName.equals("field")) {
+            return "\\u0066ield";
+        }
+
+        return fieldName;
+    }
+
     private String generateInvokeStatic(InvokeStaticInstruction invokeStatic) {
         var code = new StringBuilder();
 
@@ -820,13 +836,13 @@ public class JasminGenerator {
         Element methodNameElem = invokeStatic.getMethodName();
         String methodName = "method";
         if (methodNameElem instanceof LiteralElement lit) {
-            methodName = lit.getLiteral();
+            methodName = cleanMethodName(lit.getLiteral());
         }
 
         String className = "Object";
         var operands = invokeStatic.getOperands();
         if (!operands.isEmpty() && operands.get(0) instanceof Operand op) {
-            className = op.getName();
+            className = types.getClassFullName(op.getName());
         }
 
         code.append("invokestatic ").append(className).append("/").append(methodName).append("(");
@@ -852,7 +868,7 @@ public class JasminGenerator {
         Element methodNameElem = invokeSpecial.getMethodName();
         String methodName = "<init>";
         if (methodNameElem instanceof LiteralElement lit) {
-            methodName = lit.getLiteral();
+            methodName = cleanMethodName(lit.getLiteral());
         }
 
         String callerClassName = resolveCallerClassName(invokeSpecial.getCaller());
@@ -869,4 +885,3 @@ public class JasminGenerator {
     }
 
 }
-
