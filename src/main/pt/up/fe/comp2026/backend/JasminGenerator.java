@@ -136,31 +136,106 @@ public class JasminGenerator {
             code.append(NL);
         }
 
-        // generate a single constructor method
-        var defaultConstructor = """
-                ;default constructor
-                .method public <init>()V
-                    aload_0
-                    invokespecial %s/<init>()V
-                    return
-                .end method
-                """.formatted(fullSuperClass);
-        code.append(defaultConstructor);
+        var hasConstructor = false;
 
-        // generate code for all other methods
         for (var method : ollirResult.getOllirClass().getMethods()) {
-
-            // Ignore constructor, since there is always one constructor
-            // that receives no arguments, and has been already added
-            // previously
             if (method.isConstructMethod()) {
+                hasConstructor = true;
+                code.append(generateConstructor(method, fullSuperClass));
                 continue;
             }
 
             code.append(apply(method));
         }
 
+        if (!hasConstructor) {
+            code.append(generateDefaultConstructor(fullSuperClass));
+        }
+
         return code.toString();
+    }
+
+
+    private String generateDefaultConstructor(String superClass) {
+        return """
+            ;default constructor
+            .method public <init>()V
+               .limit stack 1
+               .limit locals 1
+               aload_0
+               invokespecial %s/<init>()V
+               return
+            .end method
+            """.formatted(superClass);
+    }
+
+    private String generateConstructor(Method method, String superClass) {
+        currentMethod = method;
+        utils = new OptUtils(null);
+
+        var code = new StringBuilder();
+
+        code.append(NL).append(".method public <init>()V").append(NL);
+
+        var bodyCode = new StringBuilder();
+
+        bodyCode.append(TAB).append("aload_0").append(NL);
+        bodyCode.append(TAB).append("invokespecial ").append(superClass).append("/<init>()V").append(NL);
+
+        for (var instruction : method.getInstructions()) {
+            if (isImplicitSuperConstructorCall(instruction)) {
+                continue;
+            }
+
+            for (var label : method.getLabels(instruction)) {
+                bodyCode.append(label).append(":").append(NL);
+            }
+
+            var instCode = StringLines.getLines(apply(instruction)).stream()
+                    .collect(Collectors.joining(NL + TAB, TAB, NL));
+
+            bodyCode.append(instCode);
+        }
+
+        bodyCode.append(TAB).append("return").append(NL);
+
+        code.append(TAB).append(".limit stack ")
+                .append(JasminLimitsCalculator.calculateStackLimit(bodyCode.toString()))
+                .append(NL);
+
+        code.append(TAB).append(".limit locals ")
+                .append(JasminLimitsCalculator.calculateLocalsLimit(method))
+                .append(NL);
+
+        code.append(bodyCode);
+
+        code.append(".end method").append(NL);
+
+        currentMethod = null;
+
+        return code.toString();
+    }
+
+    private boolean isImplicitSuperConstructorCall(Instruction instruction) {
+        if (!(instruction instanceof InvokeSpecialInstruction invokeSpecial)) {
+            return false;
+        }
+
+        if (!(invokeSpecial.getCaller() instanceof Operand caller)) {
+            return false;
+        }
+
+        if (!caller.getName().equals("this")) {
+            return false;
+        }
+
+        var methodNameElement = invokeSpecial.getMethodName();
+
+        if (methodNameElement instanceof LiteralElement literal) {
+            return cleanMethodName(literal.getLiteral()).equals("<init>");
+        }
+
+        return true;
     }
 
     private String generateMethod(Method method) {
