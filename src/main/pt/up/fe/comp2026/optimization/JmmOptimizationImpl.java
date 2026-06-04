@@ -6,6 +6,7 @@ import pt.up.fe.comp.jmm.ollir.OllirResult;
 import pt.up.fe.comp2026.CompilerConfig;
 import pt.up.fe.comp2026.optimization.ast.AstNormalization;
 import pt.up.fe.comp2026.optimization.ast.constprop.AstOptimizationFoldingPropagation;
+import pt.up.fe.comp2026.optimization.ollir.OllirConditionTempElimination;
 import pt.up.fe.comp2026.optimization.ollir.OllirGeneratorVisitor;
 import pt.up.fe.comp2026.optimization.registerallocation.OllirRegisterAllocator;
 
@@ -53,6 +54,8 @@ public class JmmOptimizationImpl implements JmmOptimization {
         var registerAllocation = CompilerConfig.getRegisterAllocation(ollirResult.config());
 
         if (registerAllocation >= 0) {
+            var conditionTempElimination = new OllirConditionTempElimination();
+            conditionTempElimination.optimize(ollirResult);
             var allocator = new OllirRegisterAllocator(registerAllocation);
             allocator.optimize(ollirResult);
         }
