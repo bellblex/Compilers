@@ -11,6 +11,8 @@ import static pt.up.fe.comp2026.jmm.ast.JmmKind.*;
 
 public class AstUtils {
 
+    public static final String STATIC_REF_ATTR = "isStaticRef";
+
     public static JmmNode getVarDeclTypeNode(JmmNode varDecl) {
         JmmKind.checkOrThrow(varDecl, VAR_DECL);
         return varDecl.getObject(JmmAttributes.VAR_DECL.TYPE_NODE, JmmNode.class);
@@ -229,11 +231,11 @@ public class AstUtils {
     }
 
     public static Optional<JmmNode> getCurrentMethodDecl(JmmNode node) {
-    if (METHOD_DECL.check(node)) {
-        return Optional.of(node);
-    }
+        if (METHOD_DECL.check(node)) {
+            return Optional.of(node);
+        }
 
-    return node.getAncestor(METHOD_DECL);
+        return node.getAncestor(METHOD_DECL);
     }
 
     public static String getMethodDeclName(JmmNode methodDecl) {
@@ -254,4 +256,21 @@ public class AstUtils {
             );
         }
     }
+
+    public static JmmNode newThisExprLike(JmmNode source) {
+        return source.copy(THIS_EXPR);
+    }
+
+    public static JmmNode newVarRefExprLike(JmmNode source, String name) {
+        var node = source.copy(VAR_REF_EXPR);
+        node.put(JmmAttributes.VAR_REF_EXPR.NAME, name);
+        return node;
+    }
+
+    public static JmmNode newStaticClassRefLike(JmmNode source, String className) {
+        var node = newVarRefExprLike(source, className);
+        node.put(STATIC_REF_ATTR, Boolean.toString(true));
+        return node;
+    }
+
 }

@@ -168,7 +168,7 @@ public class OllirExprGeneratorVisitor extends AJmmVisitor<Void, OllirExprResult
             return false;
         }
 
-        if (targetNode.hasAttribute("isStaticRef") && Boolean.parseBoolean(targetNode.get("isStaticRef"))) {
+        if (targetNode.hasAttribute(AstUtils.STATIC_REF_ATTR) && Boolean.parseBoolean(targetNode.get(AstUtils.STATIC_REF_ATTR))) {
             return true;
         }
 
