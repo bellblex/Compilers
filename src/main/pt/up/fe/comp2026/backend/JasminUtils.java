@@ -108,10 +108,11 @@ public class JasminUtils {
         throw new RuntimeException("Not implemented for element type '" + type + "'");
     }
 
-
-
-
     public String getModifier(AccessModifier accessModifier) {
+        if (accessModifier == null || accessModifier == AccessModifier.DEFAULT) {
+            return "";
+        }
+
         return accessModifier.name().toLowerCase() + " ";
     }
 
