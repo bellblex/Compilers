@@ -227,4 +227,31 @@ public class AstUtils {
 
         return exprChildren.get(exprChildren.size() - 1);
     }
+
+    public static Optional<JmmNode> getCurrentMethodDecl(JmmNode node) {
+    if (METHOD_DECL.check(node)) {
+        return Optional.of(node);
+    }
+
+    return node.getAncestor(METHOD_DECL);
+    }
+
+    public static String getMethodDeclName(JmmNode methodDecl) {
+        JmmKind.checkOrThrow(methodDecl, METHOD_DECL);
+        return methodDecl.get(JmmAttributes.METHOD_DECL.NAME);
+    }
+
+    public static boolean isStaticMethodDecl(JmmNode methodDecl) {
+        JmmKind.checkOrThrow(methodDecl, METHOD_DECL);
+
+        try {
+            return methodDecl.getObject(JmmAttributes.METHOD_DECL.IS_STATIC, Boolean.class);
+        } catch (Exception ignored) {
+            return NodeUtils.getBooleanAttribute(
+                    methodDecl,
+                    JmmAttributes.METHOD_DECL.IS_STATIC.getKey(),
+                    "false"
+            );
+        }
+    }
 }

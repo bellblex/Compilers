@@ -595,4 +595,28 @@ public class TypeUtils {
             default -> name;
         };
     }
+
+    public boolean isLocalOrParameter(JmmNode contextNode, String name) {
+        var method = getCurrentMethod(contextNode);
+
+        if (method.isEmpty()) {
+            return false;
+        }
+
+        var methodSymbol = method.get();
+
+        if (methodSymbol.localVariables().stream().anyMatch(local -> local.name().equals(name))) {
+            return true;
+        }
+
+        return methodSymbol.parameters().stream().anyMatch(param -> param.name().equals(name));
+    }
+
+    public boolean isFieldVariable(JmmNode contextNode, String name) {
+        if (table.getField(name).isEmpty()) {
+            return false;
+        }
+
+        return !isLocalOrParameter(contextNode, name);
+    }
 }
