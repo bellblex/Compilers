@@ -121,7 +121,7 @@ public class JasminGenerator {
         code.append(".super ").append(fullSuperClass).append(NL);
 
         for (var field : classUnit.getFields()) {
-            var fieldName = cleanFieldName(field.getFieldName());
+            var fieldName = getFieldDeclarationName(field.getFieldName());
             var fieldType = types.getTypeDescriptor(field.getFieldType());
 
             // make fields public for tests
@@ -818,11 +818,15 @@ public class JasminGenerator {
         return methodName;
     }
 
-    private String cleanFieldName(String fieldName) {
+    private String getFieldDeclarationName(String fieldName) {
         if (fieldName.equals("field")) {
-            return "\\u0066ield";
+            return "'field'";
         }
 
+        return fieldName;
+    }
+
+    private String cleanFieldName(String fieldName) {
         return fieldName;
     }
 
