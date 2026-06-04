@@ -83,7 +83,8 @@ public class JasminUtils {
         }
 
         if (type instanceof ArrayType arrayType) {
-            return "[" + getTypeDescriptor(arrayType.getElementType());
+            int dims = Math.max(1, arrayType.getNumDimensions());
+            return "[".repeat(dims) + getTypeDescriptor(arrayType.getElementType());
         }
 
         var typeString = type.toString();

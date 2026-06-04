@@ -648,32 +648,40 @@ public class JasminGenerator {
     private String generateNewInstruction(NewInstruction newInst) {
         var code = new StringBuilder();
 
-        // Array creation: new(array, size) — the caller operand has name "array"
+        // Array creation: new(array, size...) — the caller operand has name "array"
         if (newInst.getCaller() instanceof Operand callerOp && callerOp.getName().equals("array")) {
             var args = newInst.getArguments();
-            if (!args.isEmpty()) {
-                code.append(apply(args.get(0)));
-            }
-            // Determine element type for newarray/anewarray
             var returnType = newInst.getReturnType();
-            if (returnType instanceof ArrayType arrayType
-                    && arrayType.getElementType() instanceof BuiltinType bt
-                    && bt.getKind() == BuiltinKind.INT32) {
-                code.append("newarray int").append(NL);
-            } else if (returnType instanceof ArrayType arrayType
-                    && arrayType.getElementType() instanceof BuiltinType bt
-                    && bt.getKind() == BuiltinKind.BOOLEAN) {
-                code.append("newarray boolean").append(NL);
-            } else {
-                // Object arrays
-                var elemDesc = (returnType instanceof ArrayType at)
-                        ? types.getTypeDescriptor(at.getElementType())
-                        : "Ljava/lang/Object;";
-                // strip L...;  to get plain class name for anewarray
-                if (elemDesc.startsWith("L") && elemDesc.endsWith(";")) {
-                    elemDesc = elemDesc.substring(1, elemDesc.length() - 1);
+
+            if (args.size() > 1) {
+                // Multidimensional: push all dimension sizes then multianewarray
+                for (var arg : args) {
+                    code.append(apply(arg));
                 }
-                code.append("anewarray ").append(elemDesc).append(NL);
+                var arrayDesc = types.getTypeDescriptor(returnType);
+                code.append("multianewarray ").append(arrayDesc).append(" ").append(args.size()).append(NL);
+            } else {
+                // 1D array
+                if (!args.isEmpty()) {
+                    code.append(apply(args.get(0)));
+                }
+                if (returnType instanceof ArrayType arrayType
+                        && arrayType.getElementType() instanceof BuiltinType bt
+                        && bt.getKind() == BuiltinKind.INT32) {
+                    code.append("newarray int").append(NL);
+                } else if (returnType instanceof ArrayType arrayType
+                        && arrayType.getElementType() instanceof BuiltinType bt
+                        && bt.getKind() == BuiltinKind.BOOLEAN) {
+                    code.append("newarray boolean").append(NL);
+                } else {
+                    var elemDesc = (returnType instanceof ArrayType at)
+                            ? types.getTypeDescriptor(at.getElementType())
+                            : "Ljava/lang/Object;";
+                    if (elemDesc.startsWith("L") && elemDesc.endsWith(";")) {
+                        elemDesc = elemDesc.substring(1, elemDesc.length() - 1);
+                    }
+                    code.append("anewarray ").append(elemDesc).append(NL);
+                }
             }
         } else {
             // Object instantiation: new(ClassName)
@@ -748,7 +756,8 @@ public class JasminGenerator {
         }
 
         code.append(apply(valueInstr));
-        code.append("iastore").append(NL);
+        var storePrefix = types.getTypePrefix(arrayOperand.getType());
+        code.append(storePrefix).append("astore").append(NL);
 
         return code.toString();
     }
@@ -765,7 +774,8 @@ public class JasminGenerator {
             code.append(apply(indexOp));
         }
 
-        code.append("iaload").append(NL);
+        var loadPrefix = types.getTypePrefix(arrayOperand.getType());
+        code.append(loadPrefix).append("aload").append(NL);
 
         return code.toString();
     }
