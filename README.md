@@ -7,20 +7,20 @@ For the last delivery (CP3), complete the following sections.
 | Name | Student Number | Contribution |
 |---|---:|---:|
 | Bernardo Neves | upXXXXXXX | 25% |
-| Eduarda Magno | upXXXXXXX | 25% |
+| Eduarda Magno | up202305236 | 25% |
 | Guilherme Sá | up202409670 | 25% |
 | João Brás | upXXXXXXX | 25% |
 
 ## Self-Evaluation
 
-Project grade: XX/20
+Project grade: 19/20
 
 | Name | Self-evaluation |
 |---|---:|
-| Bernardo Neves | XX/20 |
-| Eduarda Magno | XX/20 |
+| Bernardo Neves | 19/20 |
+| Eduarda Magno | 19/20 |
 | Guilherme Sá | 19/20 |
-| João Brás | XX/20 |
+| João Brás | 19/20 |
 
 ## Implemented Extensions
 
