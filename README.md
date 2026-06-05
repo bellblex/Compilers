@@ -24,6 +24,8 @@ Project grade: 19/20
 
 ## Implemented Extensions
 
+The group implemented the 3 stages for all extensions:
+
 | Extension | Stage implemented |
 |---|---|
 | Arbitrary position of fields and methods | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
