@@ -24,7 +24,7 @@ Project grade: 19/20
 
 ## Implemented Extensions
 
-The group implemented the 3 stages for all extensions:
+The group implemented all extensions groups asked on all 3 CPś:
 
 | Extension | Stage implemented |
 |---|---|
