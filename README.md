@@ -8,7 +8,7 @@ For the last delivery (CP3), complete the following sections.
 |---|---:|---:|
 | Bernardo Neves | upXXXXXXX | 25% |
 | Eduarda Magno | upXXXXXXX | 25% |
-| Guilherme Sá | upXXXXXXX | 25% |
+| Guilherme Sá | up202409670 | 25% |
 | João Brás | upXXXXXXX | 25% |
 
 ## Self-Evaluation
