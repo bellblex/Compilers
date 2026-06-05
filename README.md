@@ -4,40 +4,55 @@ For the last delivery (CP3), complete the following sections.
 
 ## Participation
 
-The sum of the participations should be 100%, for a group of four elements with balanced participation, this corresponds to 25% participation each.
+| Name | Student Number | Contribution |
+|---|---:|---:|
+| Bernardo Neves | upXXXXXXX | 25% |
+| Eduarda Magno | upXXXXXXX | 25% |
+| Guilherme Sá | upXXXXXXX | 25% |
+| João Brás | upXXXXXXX | 25% |
 
-Bernardo Neves - [percentage]%  
-Eduarda Magno - [percentage]% 
-Guilherme Sá - [percentage]% 
-Bernardo Neves - [percentage]% 
+## Self-Evaluation
+
+Project grade: XX/20
+
+| Name | Self-evaluation |
+|---|---:|
+| Bernardo Neves | XX/20 |
+| Eduarda Magno | XX/20 |
+| Guilherme Sá | 19/20 |
+| João Brás | XX/20 |
+
+## Implemented Extensions
+
+| Extension | Stage implemented |
+|---|---|
+| Arbitrary position of fields and methods | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Method visibility | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Field initializers | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Additional arithmetic operations | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Additional logical operations | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Local static methods | Semantic Analysis, OLLIR generation, Jasmin generation |
+| Implicit `this` calls | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Multidimensional arrays | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 
 ## Declaration of AI Tools Used
 
-Please choose one of the two options  about AI tools use. In case tools where used, enumerate which ones, and the specific use.
-
-Finally, check the box regarding responsibility for the work.
-
 AI tools/services used in this work:
 
-[] No AI tools were used.
-[] The following tools were used:
- - [Name]: [specific use]
- - [Name]: [specific use]
+The following tools were used:
+  - LLM-based tools: used to support debugging, analyze failing tests and error messages, review code, identify mistakes, and discuss possible implementation approaches.
 
-[] All content has been reviewed, understood, validated, and we assume full responsibility for the work in this repository.
-
+- All content has been reviewed, understood, validated, and we assume full responsibility for the work in this repository.
 
 # Repository Structure
 
 The base repository has several folders, the main ones are:
 
-- `src`: The source folder for the project, you will work here.
-- `test`: Folder for your own tests.
-- `test-public`: Public tests, similar to the majority of the private tests that will be used for evaluation. **Do not change the contents of this folder.** This folder will be modified by automatic updates during the semester.
-
+- `src`: The source folder for the project.
+- `test`: Folder for our own tests.
+- `test-public`: Public tests, similar to the majority of the private tests that will be used for evaluation. **Do not change the contents of this folder.**
 
 The remaining folders are:
 
 - `libs`: Libraries in JAR format, required for the project.
-- `libs-jmm`: Java code that can be imported in your Java-- classes. Contains a `java` folder, with the source code, and a `compiled` folder with the same classes, in compiled format. The build system automatically compiles the files inside the `java` folder and stores them in the `compiled` folder.
-
+- `libs-jmm`: Java code that can be imported in Java-- classes. Contains a `java` folder with the source code, and a `compiled` folder with the same classes in compiled format. The build system automatically compiles the files inside the `java` folder and stores them in the `compiled` folder.
