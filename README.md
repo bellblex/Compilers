@@ -5,11 +5,11 @@ For the last delivery (CP3), complete the following sections.
 ## Participation
 
 | Name | Student Number | Contribution |
-|---|---:|---:|
-| Bernardo Neves | upXXXXXXX | 25% |
-| Eduarda Magno | up202305236 | 25% |
-| Guilherme Sá | up202409670 | 25% |
-| João Brás | upXXXXXXX | 25% |
+|---|---------------:|---:|
+| Bernardo Neves |      upXXXXXXX | 25% |
+| Eduarda Magno |    up202305236 | 25% |
+| Guilherme Sá |    up202409670 | 25% |
+| João Brás |    up201001508 | 25% |
 
 ## Self-Evaluation
 
