@@ -238,6 +238,16 @@ public class JasminGenerator {
         return true;
     }
 
+    private boolean shouldPopUnusedCallResult(Instruction instruction) {
+        if (!(instruction instanceof CallInstruction callInstruction)) {
+            return false;
+        }
+
+        var returnDescriptor = types.getTypeDescriptor(callInstruction.getReturnType());
+
+        return !returnDescriptor.equals("V");
+    }
+
     private String generateMethod(Method method) {
         //System.out.println("STARTING METHOD " + method.getMethodName());
         // set method
@@ -291,7 +301,13 @@ public class JasminGenerator {
                         continue;
                     }
                 }}
-                    var instCode = StringLines.getLines(apply(inst)).stream()
+                    var generatedInstruction = apply(inst);
+
+                    if (shouldPopUnusedCallResult(inst)) {
+                        generatedInstruction += "pop" + NL;
+                    }
+
+                    var instCode = StringLines.getLines(generatedInstruction).stream()
                             .collect(Collectors.joining(NL + TAB, TAB, NL));
 
                     bodyCode.append(instCode);
