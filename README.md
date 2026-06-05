@@ -29,30 +29,32 @@ Project grade: XX/20
 | Arbitrary position of fields and methods | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 | Method visibility | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 | Field initializers | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| `if` without `else` | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| `for` loop statement | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| `do-while` loop statement | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 | Additional arithmetic operations | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 | Additional logical operations | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 | Local static methods | Semantic Analysis, OLLIR generation, Jasmin generation |
+| New with arguments | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 | Implicit `this` calls | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Array initializer | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
 | Multidimensional arrays | Parser, Semantic Analysis, OLLIR generation, Jasmin generation |
+| Array semantics | Semantic Analysis |
+
+## Implemented Optimizations
+
+| Optimization | Stage implemented |
+|---|---|
+| Register allocation | OLLIR optimization |
+| Constant propagation | AST optimization |
+| Constant folding | AST optimization |
+| Branch elimination | AST optimization |
+| Dead code elimination | AST optimization |
 
 ## Declaration of AI Tools Used
 
 AI tools/services used in this work:
 
-The following tools were used:
-  - LLM-based tools: used to support debugging, analyze failing tests and error messages, review code, identify mistakes, and discuss possible implementation approaches.
+- LLM-based tools: used to support debugging, analyze failing tests and error messages, review code, identify mistakes, and discuss possible implementation approaches.
 
 - All content has been reviewed, understood, validated, and we assume full responsibility for the work in this repository.
-
-# Repository Structure
-
-The base repository has several folders, the main ones are:
-
-- `src`: The source folder for the project.
-- `test`: Folder for our own tests.
-- `test-public`: Public tests, similar to the majority of the private tests that will be used for evaluation. **Do not change the contents of this folder.**
-
-The remaining folders are:
-
-- `libs`: Libraries in JAR format, required for the project.
-- `libs-jmm`: Java code that can be imported in Java-- classes. Contains a `java` folder with the source code, and a `compiled` folder with the same classes in compiled format. The build system automatically compiles the files inside the `java` folder and stores them in the `compiled` folder.
